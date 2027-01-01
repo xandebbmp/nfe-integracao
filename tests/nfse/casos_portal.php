@@ -127,6 +127,23 @@ function testesPortalIntegracao(PDO $pdo, array $cfgGeral): void
     Apoio::igual(1, count($servicos->listar($cnpj)), 'servico: aparece na lista da empresa');
     Apoio::igual([], $servicos->listar('41986662000160'), 'servico: nao aparece para outra empresa');
 
+    // NBS e IBS/CBS (script 0018)
+    $codigosReforma = ['codigo_nbs' => '1.1302.10.00', 'ibs_cbs_classificacao_tributaria' => '200029',
+        'ibs_cbs_codigo_indicador_operacao' => '030101', 'ibs_cbs_consumo_pessoal' => false];
+    $terapia = ['nome' => 'Terapia', 'descricao' => 'Sessao de terapia', 'codigo_tributacao_nacional' => '040801', 'aliquota_iss' => 2];
+    $lerReforma = static fn(array $s): array => array_map(static fn(string $c): mixed => $s[$c] ?? null, array_keys($codigosReforma));
+    $r = $servicos->salvar($cnpj, $terapia + ['ibs_cbs_classificacao_tributaria' => '200029']);
+    Apoio::igual(['ibs_cbs_codigo_indicador_operacao'], array_column($r['erros'] ?? [], 'campo'), 'servico: classificacao sem indicador nao salva');
+    $r = $servicos->salvar($cnpj, $terapia + $codigosReforma);
+    $terapiaId = $r['servico']['id'] ?? 0;
+    Apoio::igual(['113021000', '200029', '030101', false], $lerReforma($r['servico'] ?? []), 'servico: NBS e IBS/CBS salvos, com consumo pessoal "nao"');
+    $r = $servicos->salvar($cnpj, ['id' => $terapiaId, 'nome' => 'Terapia 2'] + $terapia);
+    Apoio::igual(['113021000', '200029', '030101', false], $lerReforma($r['servico'] ?? []), 'servico: pagina antiga, que nao manda os campos, nao apaga os codigos');
+    $r = $servicos->salvar($cnpj, ['id' => $terapiaId, 'codigo_nbs' => '', 'ibs_cbs_classificacao_tributaria' => '',
+        'ibs_cbs_codigo_indicador_operacao' => '', 'ibs_cbs_consumo_pessoal' => null] + $terapia);
+    Apoio::igual([null, null, null, null], $lerReforma($r['servico'] ?? ['codigo_nbs' => 'erro']), 'servico: campos vazios apagam os codigos');
+    $servicos->remover($cnpj, $terapiaId);
+
     // ---- Consulta de CNPJ e CEP (APIs publicas simuladas) ----
     $http = new TransporteFalso();
     $consulta = new ConsultaCadastro($pdo, $cfgGeral, $http);
@@ -318,6 +335,40 @@ function testesPortalIntegracao(PDO $pdo, array $cfgGeral): void
     $doc = (new DocumentoRepositorio($pdo))->buscar((string)$linha['ultimo_documento_id']);
     Apoio::igual(["PORTAL-rec-{$autoId}-202601", '11222333000181'], [$doc['referencia'], $doc['payload']['tomador']['cpf_cnpj']], 'recorrencia: nota com referencia do mes (nunca sai duas vezes)');
     Apoio::verificar(str_contains($doc['payload']['servico']['descricao'], 'janeiro/2026'), 'recorrencia: {mes} vira o mes da competencia');
+
+    // IBS/CBS: do servico salvo, digitado na hora e fora do Padrao Nacional
+    $payloadDe = static fn(array $r): array => (new DocumentoRepositorio($pdo))->buscar((string)($r['id'] ?? ''))['payload'] ?? [];
+    Apoio::verificar(!array_key_exists('ibs_cbs', $doc['payload']) && !isset($doc['payload']['servico']['codigo_nbs']), 'emissao: servico sem os codigos sai sem IBS/CBS, como antes');
+    $terapiaId = $servicos->salvar($cnpj, $terapia + $codigosReforma)['servico']['id'];
+    $comCodigos = $payloadDe($emissao->emitir($usuario, ['chave_envio' => 'teste-portal-0005', 'servico' => ['id' => $terapiaId]] + $formulario));
+    $grupoEsperado = ['cst' => '200', 'classificacao_tributaria' => '200029', 'codigo_indicador_operacao' => '030101', 'consumo_pessoal' => false];
+    ksort($grupoEsperado);
+    $grupoEnviado = $comCodigos['ibs_cbs'] ?? [];
+    ksort($grupoEnviado);
+    Apoio::igual([$grupoEsperado, '113021000'], [$grupoEnviado, $comCodigos['servico']['codigo_nbs'] ?? null], 'emissao: IBS/CBS e NBS do servico salvo vao na nota');
+    $digitado = ['servico' => ['codigo_tributacao_nacional' => '040801', 'salvar' => true, 'nome' => 'Terapia digitada',
+        'ibs_cbs_classificacao_tributaria' => '20002X', 'ibs_cbs_codigo_indicador_operacao' => '030101']] + $formulario;
+    $r = $emissao->emitir($usuario, ['chave_envio' => 'teste-portal-0006'] + $digitado);
+    Apoio::igual(['servico.ibs_cbs_classificacao_tributaria'], array_column($r['erros'] ?? [], 'campo'), 'emissao: codigo digitado errado volta no campo, sem gravar');
+    $digitado['servico']['ibs_cbs_classificacao_tributaria'] = '000001';
+    $grupoEnviado = $payloadDe($emissao->emitir($usuario, ['chave_envio' => 'teste-portal-0006'] + $digitado))['ibs_cbs'] ?? [];
+    ksort($grupoEnviado);
+    Apoio::igual(['classificacao_tributaria' => '000001', 'codigo_indicador_operacao' => '030101', 'cst' => '000'], $grupoEnviado, 'emissao: digitado na hora, sem consumo pessoal');
+    $salvos = array_column($servicos->listar($cnpj), null, 'nome');
+    Apoio::igual('000001', $salvos['Terapia digitada']['ibs_cbs_classificacao_tributaria'] ?? null, 'emissao: "salvar este servico" guarda os codigos junto');
+    $salvador = (new PortalEmissao($pdo, ['portal' => ['padrao' => 'SALVADOR'] + ($cfgGeral['portal'] ?? [])] + $cfgGeral))
+        ->conferir($cnpj, ['servico' => ['id' => $terapiaId]] + $formulario);
+    Apoio::verificar(!str_contains((string)json_encode($salvador), 'ibs_cbs'), 'emissao: em Salvador o grupo nao vai, e a nota nao e recusada por ele');
+    $detalheIbs = (new PortalInicio($pdo, $cfgGeral))->nota($cnpj, (string)$emissao->emitir($usuario, ['chave_envio' => 'teste-portal-0005', 'servico' => ['id' => $terapiaId]] + $formulario)['id']);
+    Apoio::igual('200029', $detalheIbs['ibs_cbs']['classificacao_tributaria'] ?? null, 'nota: detalhe mostra o IBS/CBS enviado');
+
+    // Os codigos do servico valem na nota do mes, mesmo cadastrados depois da recorrencia.
+    $semCodigosId = $servicos->salvar($cnpj, $terapia)['servico']['id'];
+    $recIbsId = $rec('2026-01-10')->salvar($eu, ['nome' => 'Terapia mensal', 'servico_id' => $semCodigosId, 'modo' => 'CONFIRMAR'] + $base)['id'];
+    $servicos->salvar($cnpj, ['id' => $semCodigosId] + $terapia + $codigosReforma);
+    $grupoMes = $payloadDe($rec('2026-01-15')->emitirMes($eu, $recIbsId))['ibs_cbs'] ?? [];
+    Apoio::igual(['200029', false], [$grupoMes['classificacao_tributaria'] ?? null, $grupoMes['consumo_pessoal'] ?? null], 'recorrencia: IBS/CBS cadastrado depois ja vai na proxima nota');
+    $rec('2026-01-16')->remover($eu, $recIbsId);
 
     // Confirmar: espera o clique, pular e fim.
     $r = $rec('2026-01-10')->salvar($eu, ['nome' => 'Suporte trimestral', 'modo' => 'CONFIRMAR', 'competencia' => 'ANTERIOR', 'primeira_em' => '2026-02-10', 'fim' => '2026-03'] + $base);

@@ -159,6 +159,7 @@ final class PortalInicio
             'padrao' => $d['padrao'],
             'tomador_completo' => $payload['tomador'] ?? [],
             'servico' => $payload['servico'] ?? [],
+            'ibs_cbs' => $payload['ibs_cbs'] ?? null,
             'valores' => $payload['valores'] ?? [],
             'competencia' => $payload['competencia'] ?? null,
             'nfse' => $apresentado['nfse'],

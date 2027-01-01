@@ -2406,16 +2406,16 @@ function secaoAmbiente() {
     area.replaceChildren(...filhos);
   }
 
-  // Modelo da nota NFS-e Nacional na producao: a Receita troca um dia, e aqui
-  // a gente avisa o sistema (antes era uma linha no config/nfse.php).
+  // Modelo da nota NFS-e Nacional na producao: a Receita aceita o 1.01 e o
+  // 1.02 (NT 009), cada um no seu endereco. Aqui se escolhe qual usar.
   function modeloDaReceita(a, retorno) {
     const novo = a.producao_modelo_novo;
     const trocar = el('button', { class: 'botao', type: 'button' },
-      novo ? 'Voltar para o modelo antigo' : 'Usar o modelo novo');
+      novo ? 'Voltar para o modelo 1.01' : 'Usar o modelo 1.02');
     trocar.addEventListener('click', async () => {
       const pergunta = novo
-        ? 'Voltar a PRODUÇÃO para o modelo ANTIGO (sem finNFSe)? Use só se as notas de produção estiverem sendo recusadas por causa do finNFSe.'
-        : 'Passar a PRODUÇÃO para o modelo NOVO (com finNFSe)? Faça isso quando a Receita avisar a mudança, ou quando as notas de produção voltarem com E1235 pedindo finNFSe.';
+        ? 'Voltar a PRODUÇÃO para o modelo 1.01? As próximas notas de todas as empresas saem no modelo anterior. As notas já emitidas no 1.02 continuam podendo ser consultadas e canceladas.'
+        : 'Passar a PRODUÇÃO para o modelo 1.02? As próximas notas de todas as empresas saem no modelo novo, com valor fiscal. Antes, teste uma nota em homologação. As notas já emitidas no 1.01 continuam podendo ser consultadas e canceladas.';
       if (!confirm(pergunta)) return;
       trocar.disabled = true;
       try {
@@ -2429,10 +2429,10 @@ function secaoAmbiente() {
     return el('div', { class: 'estado-linha' },
       el('span', { class: 'estado-ponto estado-ponto--neutro', 'aria-hidden': 'true' }),
       el('div', { class: 'estado-linha__texto' },
-        el('strong', {}, 'Modelo da NFS-e Nacional: ', novo ? 'novo (com finNFSe)' : 'antigo (sem finNFSe)'),
-        el('span', {}, 'A homologação já usa o modelo novo. ', novo
-          ? 'Se as notas de produção voltarem com o erro E1235 recusando o finNFSe, volte para o antigo.'
-          : 'Troque quando as notas de produção voltarem com o erro E1235 pedindo o finNFSe, e reenvie.')),
+        el('strong', {}, 'Modelo da NFS-e Nacional na produção: ', novo ? '1.02' : '1.01'),
+        el('span', {}, 'A homologação já usa o 1.02. ', novo
+          ? 'Se as notas de produção voltarem com o erro E1235, volte para o 1.01 e reenvie.'
+          : 'A Receita aceita os dois modelos por enquanto e ainda não marcou a data de fim do 1.01.')),
       el('div', { class: 'estado-linha__acao' }, trocar));
   }
 

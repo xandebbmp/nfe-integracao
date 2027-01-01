@@ -93,10 +93,38 @@ Configurados em `config/nfse.php → emitente`:
 - O Sefin tem regras que **rejeitam** `pAliq` em algumas situações (município conveniado com alíquota parametrizada, Simples etc.).
 - **Decidir:** os consumidores devem mandar a alíquota no Nacional ou devemos sempre omitir e deixar o Sefin aplicar a parametrização do município?
 
-### A7 🟡 Reforma Tributária (IBS/CBS) na DPS
-O leiaute 1.01 já tem o grupo opcional `IBSCBS`.
-- **Adotado:** não enviamos (seguindo `docs/compatibilidade-fiscal-2026.md`: sem modelagem rígida antes da fase própria).
-- **Decidir:** a partir de quando a empresa precisa informar IBS/CBS na NFS-e e quais campos (cClassTrib etc.).
+### A7 🔴 Reforma Tributária (IBS/CBS) na DPS
+- **Adotado (24/12/2026):** a API aceita o grupo opcional `ibs_cbs`
+  (`docs/nfse-guia-api.md`) e envia o `IBSCBS` da DPS. Sem o grupo, a nota sai
+  como antes, sem bloqueio nem aviso.
+- **Datas oficiais** (Ato Conjunto RFB/CGIBS 4/2026, alterado pelo 7/2026):
+  serviços com ISS em geral, 01/10/2026; para optantes do Simples, 01/01/2027;
+  subitens 1.03, 1.05, 1.09 e 16.01 e plataformas digitais, 01/03/2027.
+- **Leiaute:** desde 08/12/2026 a produção aceita a 1.01 (`/SefinNacional`) e a
+  1.02 da NT 009 (`/v2`), sem data de fim publicada para a 1.01. As duas estão
+  implementadas. A **homologação usa a 1.02**; a **produção continua na 1.01**
+  até alguém trocar no painel (Sistema > Ambiente de emissão).
+- **Teste real (24/12/2026, homologação):** nota 1.02 sem IBS/CBS autorizada em
+  `sefin.producaorestrita.nfse.gov.br/SefinNacional`, com chave de letras. A
+  consulta pela chave, os eventos e o PDF funcionaram. O cancelamento 1.02 da
+  mesma nota foi registrado em 25/12/2026 e a consulta voltou `CANCELADO`.
+- **Consulta pela DPS:** vai só com os 42 números do Id. A homologação e o `/v2`
+  da produção recusam o prefixo `DPS` (`E2400`); o endereço da 1.01 aceita.
+- **Endereço da produção:** em 01/01/2027, o `/v2` respondeu às consultas e achou
+  notas emitidas na 1.01 (por chave, eventos e DPS). Emitir por ele ainda não foi
+  testado.
+- **Troca de versão:** na produção, consulta e cancelamento usam a versão em que
+  a nota foi enviada, lida do XML guardado.
+- **Chave de acesso:** na 1.02 continua com 50 posições, mas pode ter letras
+  (script `0019`, obrigatório antes de emitir na 1.02).
+- **Fora da 1.02:** os campos novos do Simples (NT 009, item 2.4:
+  `regApIBSCBSSN`, `cAtvSN`) ainda não estão no esquema oficial (Release 4).
+- **Decidir com o contador:** CST, cClassTrib, cIndOp e NBS de cada serviço, e
+  se `consumo_pessoal` se aplica.
+- **Onde se cadastra:** no serviço salvo do portal do cliente (script `0018`),
+  que vale para a emissão e as recorrências; e no de-para do Despachante.
+- **Falta testar na homologação:** nota com o grupo `ibs_cbs` (depende dos
+  códigos do contador).
 
 ### A8 🟢 Tributos aproximados (Lei 12.741)
 - **Adotado:** `indTotTrib = 0` (não informar), ou `pTotTribSN` se o consumidor enviar `percentual_tributos_simples`.
@@ -212,6 +240,9 @@ O `EventSource` do navegador não envia cabeçalhos, então o token do monitor v
 ## Fontes consultadas
 
 - Manual do contribuinte — API do Sistema Nacional NFS-e (gov.br/nfse, v1.2 out/2025).
-- XSDs oficiais NFS-e Nacional v1.01 (cópia em `schemas/nfse/nacional/1.01`).
+- XSDs oficiais NFS-e Nacional v1.02 (`schemas/nfse/nacional/1.02`, pacote
+  `esquemas-xsd-producao-restrita-20261208.zip`) e v1.01 da produção
+  (`schemas/nfse/nacional/1.01-producao`). A pasta `1.01` é o esquema de
+  20/10/2026, que a homologação usava antes da 1.02.
 - XSD da Prefeitura de Salvador (ABRASF 1.00 alterado), endereços e operações SOAP conforme o provedor `ISSSalvador` do projeto ACBr.
 - FAQ e manual da NFS-e de Salvador (portal da prefeitura) sobre cancelamento.

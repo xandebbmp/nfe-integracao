@@ -54,6 +54,7 @@ final class ValidadorPayload
         $validador->valores();
         $validador->tomador();
         $validador->substituicao();
+        $validador->ibsCbs();
         return $validador->erros;
     }
 
@@ -231,13 +232,69 @@ final class ValidadorPayload
                 'Remova o grupo "substituicao" ou emita pelo Padrao Nacional.');
             return;
         }
-        if (!preg_match('/^\d{50}$/', (string)($sub['chave_substituida'] ?? ''))) {
+        // Desde a 1.02 a chave tem 4 posicoes que aceitam letras (NT 009, item 2.17).
+        if (!preg_match('/^[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]$/D', (string)($sub['chave_substituida'] ?? ''))) {
             $this->erro(self::FORMATO_INVALIDO, 'substituicao.chave_substituida', 'Chave da NFS-e substituida invalida.',
-                'Informe a chave de acesso de 50 digitos da nota que sera substituida.');
+                'Informe a chave de acesso de 50 caracteres da nota que sera substituida, com as letras maiusculas.');
         }
         if (!in_array(str_pad((string)($sub['codigo_motivo'] ?? ''), 2, '0', STR_PAD_LEFT), ['01', '02', '03', '04', '05', '99'], true)) {
             $this->erro(self::VALOR_INVALIDO, 'substituicao.codigo_motivo', 'Motivo da substituicao invalido.',
                 'Use 01, 02, 03, 04, 05 ou 99 (outros), conforme a tabela do Padrao Nacional.');
+        }
+    }
+
+    /**
+     * IBS/CBS da NFS-e Nacional (opcional). Conferimos so o formato: se o
+     * codigo existe e se combina com o servico quem diz e o fisco.
+     */
+    private function ibsCbs(): void
+    {
+        $g = $this->doc['ibs_cbs'] ?? null;
+        if ($g === null) {
+            return;
+        }
+        if ($this->padrao !== 'NACIONAL') {
+            $this->erro(self::NAO_SUPORTADO, 'ibs_cbs', 'IBS/CBS na NFS-e so existe no Padrao Nacional.',
+                'Remova o grupo "ibs_cbs" ou emita pelo Padrao Nacional.');
+            return;
+        }
+        if (!is_array($g) || $g === [] || array_is_list($g)) {
+            $this->erro(self::FORMATO_INVALIDO, 'ibs_cbs', 'Grupo "ibs_cbs" em formato invalido.',
+                'Envie um objeto com cst, classificacao_tributaria e codigo_indicador_operacao, ou nao envie o grupo.');
+            return;
+        }
+
+        $codigos = [
+            'cst' => ['CST do IBS/CBS', 3],
+            'classificacao_tributaria' => ['Classificacao tributaria do IBS/CBS (cClassTrib)', 6],
+            'codigo_indicador_operacao' => ['Codigo indicador da operacao (cIndOp)', 6],
+        ];
+        $validos = true;
+        foreach ($codigos as $campo => [$nome, $tamanho]) {
+            $valor = $g[$campo] ?? null;
+            if ($valor === null || $valor === '') {
+                $validos = false;
+                $this->erro(self::CAMPO_OBRIGATORIO, "ibs_cbs.{$campo}", "{$nome} nao informado.",
+                    "Informe o codigo de {$tamanho} digitos. Quem define e o contador, nas tabelas oficiais da NFS-e.");
+            } elseif (!is_string($valor) || !preg_match('/^\d{' . $tamanho . '}$/D', $valor)) {
+                $validos = false;
+                $this->erro(self::FORMATO_INVALIDO, "ibs_cbs.{$campo}", "{$nome} invalido.",
+                    "Envie {$tamanho} digitos como texto, com os zeros a esquerda.");
+            }
+        }
+        if ($validos && !str_starts_with($g['classificacao_tributaria'], $g['cst'])) {
+            $this->erro(self::VALOR_INVALIDO, 'ibs_cbs.classificacao_tributaria', 'Classificacao tributaria nao pertence ao CST informado.',
+                'Os 3 primeiros digitos da classificacao sao o CST (ex.: CST 200 e classificacao 200029).');
+        }
+        if (isset($g['consumo_pessoal']) && !is_bool($g['consumo_pessoal'])) {
+            $this->erro(self::FORMATO_INVALIDO, 'ibs_cbs.consumo_pessoal', 'Indicador de consumo pessoal invalido.',
+                'Envie true ou false, ou nao envie o campo.');
+        }
+
+        // Campo desconhecido e recusado: ignorar aqui seria emitir a nota com imposto errado.
+        foreach (array_diff(array_keys($g), [...array_keys($codigos), 'consumo_pessoal']) as $campo) {
+            $this->erro(self::NAO_SUPORTADO, "ibs_cbs.{$campo}", "Campo \"{$campo}\" do IBS/CBS ainda nao e suportado.",
+                'Remova o campo. Se a operacao depende dele, nao emita por esta API ate haver suporte.');
         }
     }
 

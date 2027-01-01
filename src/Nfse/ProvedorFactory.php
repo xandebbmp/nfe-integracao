@@ -12,6 +12,7 @@ use Xande\NfeIntegracao\Nfse\Infra\AssinadorXml;
 use Xande\NfeIntegracao\Nfse\Infra\CertificadoCliente;
 use Xande\NfeIntegracao\Nfse\Infra\CurlTransporte;
 use Xande\NfeIntegracao\Nfse\Infra\TransporteHttp;
+use Xande\NfeIntegracao\Nfse\Nacional\DpsXmlBuilder;
 use Xande\NfeIntegracao\Nfse\Nacional\ProvedorNacional;
 use Xande\NfeIntegracao\Nfse\Nacional\SefinNacionalCliente;
 use Xande\NfeIntegracao\Nfse\Nfe\ProvedorNfe;
@@ -59,14 +60,13 @@ final class ProvedorFactory
     private function criarNacional(array $cfg): ProvedorNacional
     {
         $c = $cfg['nacional'];
-        $tpAmb = (int)$cfg['tpAmb'];
         $certificado = $this->certificado($cfg['emitente']);
 
         return new ProvedorNacional(
             $cfg,
             new SefinNacionalCliente(
                 $this->transporte ?? new CurlTransporte($certificado, (int)$c['timeout_segundos']),
-                rtrim((string)$c['url_sefin'][$tpAmb], '/')
+                DpsXmlBuilder::urlSefin($cfg, DpsXmlBuilder::leiaute($cfg)['versao'])
             ),
             new AssinadorXml($certificado->certificado(), (string)$c['algoritmo_assinatura'])
         );

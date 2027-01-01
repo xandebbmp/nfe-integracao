@@ -137,15 +137,46 @@ Content-Type: application/json
 | `servico.item_lista_servico` | — | **obrig.** | Item da LC 116 (ex.: `01.01`). |
 | `servico.codigo_tributacao_municipal` | opcional | opcional | |
 | `servico.codigo_cnae` | — | opcional | |
-| `servico.codigo_nbs` | opcional | — | |
+| `servico.codigo_nbs` | opcional | — | 9 dígitos, sem pontos. |
 | `servico.codigo_municipio_prestacao` | opcional | opcional | IBGE. Padrão: município do emitente. |
 | `valores.valor_servicos` | obrig. | obrig. | > 0 |
 | `valores.aliquota_iss` | opcional | **obrig.** | Percentual: `5` = 5%. |
 | `valores.iss_retido` | opcional | opcional | `true` = retido pelo tomador. |
 | `valores.tributacao_issqn` | opcional | — | 1 Tributável (padrão), 2 Imunidade, 3 Exportação, 4 Não incidência. |
 | `valores.percentual_tributos_simples` | opcional | — | Percentual aproximado dos tributos do Simples (pTotTribSN). Se não vier, vale o do cadastro da empresa. Para empresa ME/EPP, nota sem percentual (nem na nota nem no cadastro) volta `REJEITADO` com `SIMPLES_SEM_PERCENTUAL`. |
+| `ibs_cbs` | opcional | — | IBS e CBS da Reforma Tributária. Ver a seção abaixo. |
 | `natureza_operacao` | — | opcional | 1 (padrão) a 6, tabela ABRASF. |
-| `substituicao` | opcional | — | `{ "chave_substituida": "50 dígitos", "codigo_motivo": "01", "motivo": "..." }` |
+| `substituicao` | opcional | — | `{ "chave_substituida": "50 caracteres", "codigo_motivo": "01", "motivo": "..." }` |
+
+#### IBS e CBS (`ibs_cbs`)
+
+Só no Padrão Nacional. Sem o grupo, a nota sai como antes. Com ele, os três
+códigos são obrigatórios, sempre **texto** com os zeros à esquerda:
+
+```json
+"ibs_cbs": {
+  "cst": "000",
+  "classificacao_tributaria": "000001",
+  "codigo_indicador_operacao": "<6 dígitos>",
+  "consumo_pessoal": true
+}
+```
+
+| Campo | Vai na DPS como | Observação |
+|---|---|---|
+| `cst` | `CST` | 3 dígitos. |
+| `classificacao_tributaria` | `cClassTrib` | 6 dígitos; os 3 primeiros são o CST. |
+| `codigo_indicador_operacao` | `cIndOp` | 6 dígitos, tabela do Anexo VII da NFS-e. |
+| `consumo_pessoal` | `indFinal` | Opcional. `true` ou `false`. |
+
+- **Quem define os códigos é o contador.** A API confere só o formato e não
+  sugere código. Alíquotas e valores quem calcula é o Sefin.
+- O destinatário é sempre o tomador (`indDest` 0).
+- Ainda não suportados: outro destinatário, ente público (`tpOper`),
+  tributação regular, diferimento, crédito presumido, imóveis, bens móveis e
+  reembolsos. Campo desconhecido no grupo volta `REJEITADO`, para a nota não
+  sair com imposto errado.
+- Em Salvador o grupo é recusado (`NAO_SUPORTADO_PELO_PADRAO`).
 
 Os dados do **prestador** (inscrição municipal, regime, certificado) vêm da
 configuração do servidor. O corpo só escolhe **qual** CNPJ, e a API confere

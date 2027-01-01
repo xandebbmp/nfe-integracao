@@ -26,7 +26,7 @@ No PR, na parte de baixo, aparece o check **"Testes NFS-e (PHP 8.3 + PostgreSQL 
 - ❌ vermelho: clique em **Details** e abra o passo que falhou.
   - **Conferir sintaxe dos arquivos PHP**: mostra o arquivo e a linha com erro de digitação.
   - **Rodar testes da NFS-e**: procure as linhas `FALHOU` e o bloco `FALHAS:` no final.
-    O nome da verificação diz o que quebrou (ex.: `DPS enviada passa no XSD oficial 1.01`).
+    O nome da verificação diz o que quebrou (ex.: `DPS enviada passa no XSD oficial 1.02`).
 
 Para reproduzir na sua máquina:
 

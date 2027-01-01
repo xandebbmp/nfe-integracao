@@ -26,7 +26,8 @@ final class EventoXmlBuilder
         TipoEvento::SOLICITACAO_ANALISE_CANCELAMENTO,
     ];
 
-    public function __construct(private array $cfg)
+    /** @param ?string $versao versao do leiaute; sem ela, a do ambiente */
+    public function __construct(private array $cfg, private ?string $versao = null)
     {
     }
 
@@ -45,7 +46,7 @@ final class EventoXmlBuilder
 
         $dom = new DOMDocument('1.0', 'UTF-8');
         $raiz = $dom->createElementNS(DpsXmlBuilder::NAMESPACE, 'pedRegEvento');
-        $raiz->setAttribute('versao', (string)$this->cfg['nacional']['versao_leiaute']);
+        $raiz->setAttribute('versao', $this->versao ?? DpsXmlBuilder::leiaute($this->cfg)['versao']);
         $dom->appendChild($raiz);
 
         $inf = Xml::filho($dom, $raiz, 'infPedReg');

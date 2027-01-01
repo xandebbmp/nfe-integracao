@@ -407,6 +407,7 @@
                       <div><span class="apagado">Item LC 116</span><b class="mono" id="srv-item"></b></div>
                       <div><span class="apagado">Alíquota ISS</span><b class="mono" id="srv-aliquota-txt"></b></div>
                       <div><span class="apagado">Local da prestação</span><b id="srv-local">Município da empresa</b></div>
+                      <div id="srv-ibscbs-bloco"><span class="apagado">IBS e CBS</span><b id="srv-ibscbs"></b></div>
                     </div>
 
                     <!-- Servico novo: codigos digitados (aparece em "Outro servico") -->
@@ -417,6 +418,16 @@
                         <div class="campo campo--terco"><label for="srv-in-aliquota">Alíquota ISS (%)</label><input id="srv-in-aliquota" inputmode="decimal" placeholder="5"></div>
                       </div>
                       <small class="dica"><b>Item LC 116</b> é o número do serviço na lista da lei do ISS (ex.: 14.13 = serralheria). Ele se preenche sozinho com o começo do código nacional. Não sabe os códigos? Eles estão em uma nota antiga da empresa ou com o seu contador.</small>
+                      <details class="mais" id="srv-in-reforma">
+                        <summary>NBS, IBS e CBS <span class="apagado">códigos que o contador passa</span></summary>
+                        <div class="linha-campos">
+                          <div class="campo campo--meio"><label for="srv-in-classificacao">Classificação tributária (cClassTrib)</label><input id="srv-in-classificacao" inputmode="numeric" maxlength="8" aria-describedby="srv-in-reforma-dica"></div>
+                          <div class="campo campo--meio"><label for="srv-in-indicador">Indicador da operação (cIndOp)</label><input id="srv-in-indicador" inputmode="numeric" maxlength="8" aria-describedby="srv-in-reforma-dica"></div>
+                          <div class="campo campo--meio"><label for="srv-in-nbs">Código NBS</label><input id="srv-in-nbs" inputmode="numeric" maxlength="12"></div>
+                          <div class="campo campo--meio"><label for="srv-in-consumo">Uso ou consumo pessoal</label><select id="srv-in-consumo"><option value="">Não informar</option><option value="sim">Sim</option><option value="nao">Não</option></select></div>
+                        </div>
+                        <small class="dica" id="srv-in-reforma-dica">Classificação e indicador têm 6 números e vão sempre juntos. Vazios, a nota sai sem IBS e CBS.</small>
+                      </details>
                       <label class="interruptor">
                         <input id="srv-salvar" type="checkbox" checked>
                         <span>Salvar este serviço <small class="apagado">na próxima nota é só escolher na lista</small></span>
@@ -745,6 +756,16 @@
             <div class="campo campo--meio"><label for="srvf-cnae">CNAE</label><input id="srvf-cnae" inputmode="numeric" maxlength="9"></div>
           </div>
         </details>
+        <details class="mais" id="srvf-reforma">
+          <summary>NBS, IBS e CBS <span class="apagado">códigos que o contador passa</span></summary>
+          <div class="linha-campos">
+            <div class="campo campo--meio"><label for="srvf-classificacao">Classificação tributária (cClassTrib)</label><input id="srvf-classificacao" inputmode="numeric" maxlength="8" aria-describedby="srvf-reforma-dica"></div>
+            <div class="campo campo--meio"><label for="srvf-indicador">Indicador da operação (cIndOp)</label><input id="srvf-indicador" inputmode="numeric" maxlength="8" aria-describedby="srvf-reforma-dica"></div>
+            <div class="campo campo--meio"><label for="srvf-nbs">Código NBS</label><input id="srvf-nbs" inputmode="numeric" maxlength="12"></div>
+            <div class="campo campo--meio"><label for="srvf-consumo">Uso ou consumo pessoal</label><select id="srvf-consumo"><option value="">Não informar</option><option value="sim">Sim</option><option value="nao">Não</option></select></div>
+          </div>
+          <small class="dica" id="srvf-reforma-dica">Classificação e indicador têm 6 números e vão sempre juntos. Vazios, a nota sai sem IBS e CBS.</small>
+        </details>
         <p id="servico-erro" class="erro" role="alert" hidden></p>
       </div>
       <div class="janela__rodape">
@@ -913,7 +934,7 @@
   </dialog>
 
   <script src="../ajuda/tour.js?v=20261108c"></script>
-  <script src="portal.js?v=20261108r16"></script>
+  <script src="portal.js?v=20261224r18"></script>
   <script src="portal-guias.js?v=20261108a"></script>
 </body>
 </html>

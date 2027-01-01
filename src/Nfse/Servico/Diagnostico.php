@@ -9,6 +9,7 @@ use Xande\NfeIntegracao\Nfse\Armazenamento\ArmazenamentoFactory;
 use Xande\NfeIntegracao\Nfse\Dominio\Padrao;
 use Xande\NfeIntegracao\Nfse\Infra\CertificadoCliente;
 use Xande\NfeIntegracao\Nfse\Infra\CofreCertificado;
+use Xande\NfeIntegracao\Nfse\Nacional\DpsXmlBuilder;
 use Xande\NfeIntegracao\Nfse\NfseConfig;
 use Xande\NfeIntegracao\Nfse\Repositorio\SistemaRepositorio;
 
@@ -286,7 +287,7 @@ final class Diagnostico
         $this->grupo('Internet: acesso ao fisco');
         $tpAmb = (int)$this->cfg['tpAmb'];
         $destinos = array_filter([
-            'NFS-e Nacional (Sefin)' => $this->cfg['nacional']['url_sefin'][$tpAmb] ?? '',
+            'NFS-e Nacional (Sefin)' => DpsXmlBuilder::urlSefin($this->cfg, DpsXmlBuilder::leiaute($this->cfg)['versao']),
             'NFS-e Salvador' => $this->cfg['salvador']['url_base'][$tpAmb] ?? '',
         ]);
         // NF-e: SEFAZ de cada UF das empresas, pela lista oficial da sped-nfe.

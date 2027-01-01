@@ -368,6 +368,8 @@
     el('selo-ambiente').hidden = e.ambiente !== 'HOMOLOGACAO';
     ambienteProducao = e.ambiente === 'PRODUCAO';
     el('emitir-padrao').textContent = e.padrao === 'SALVADOR' ? 'Prefeitura de Salvador (RPS)' : 'Padrão Nacional (DPS)';
+    // NBS, IBS e CBS so existem na nota do Padrao Nacional.
+    ['srv-in-reforma', 'srvf-reforma', 'srv-ibscbs-bloco'].forEach(function (id) { el(id).hidden = e.padrao === 'SALVADOR'; });
 
     // Certificado no rodape do menu
     var cert = e.certificado || {};
@@ -925,6 +927,25 @@
     return null;
   }
 
+  // ---- NBS, IBS e CBS: mesmos campos em "Outro servico" (srv-in) e no cadastro (srvf) ----
+  function lerReforma(prefixo) {
+    var consumo = el(prefixo + '-consumo').value;
+    return {
+      codigo_nbs: el(prefixo + '-nbs').value.trim(),
+      ibs_cbs_classificacao_tributaria: el(prefixo + '-classificacao').value.trim(),
+      ibs_cbs_codigo_indicador_operacao: el(prefixo + '-indicador').value.trim(),
+      ibs_cbs_consumo_pessoal: consumo === '' ? null : consumo === 'sim'
+    };
+  }
+  function preencherReforma(prefixo, s) {
+    var consumo = s.ibs_cbs_consumo_pessoal;
+    el(prefixo + '-nbs').value = s.codigo_nbs || '';
+    el(prefixo + '-classificacao').value = s.ibs_cbs_classificacao_tributaria || '';
+    el(prefixo + '-indicador').value = s.ibs_cbs_codigo_indicador_operacao || '';
+    el(prefixo + '-consumo').value = consumo === true ? 'sim' : (consumo === false ? 'nao' : '');
+    el(prefixo + '-reforma').open = !!(s.codigo_nbs || s.ibs_cbs_classificacao_tributaria);
+  }
+
   function aplicarServico(trocarDescricao) {
     var srv = servicoEscolhido();
     var novo = el('srv-salvo').value === 'novo';
@@ -933,6 +954,7 @@
     if (srv) {
       el('srv-cod-nacional').textContent = srv.codigo_tributacao_nacional || '—';
       el('srv-item').textContent = srv.item_lista_servico || '—';
+      el('srv-ibscbs').textContent = srv.ibs_cbs_classificacao_tributaria || 'Sem os códigos';
       el('srv-aliquota-txt').textContent = srv.aliquota_iss !== null ? formatarValor(srv.aliquota_iss) + '%' : '—';
       if (trocarDescricao !== false || !el('srv-descricao').value) { el('srv-descricao').value = srv.descricao; }
       if (srv.valor_padrao && !el('val-servico').value) { el('val-servico').value = formatarValor(srv.valor_padrao); }
@@ -1030,6 +1052,8 @@
     'tomador.endereco.bairro': 'tom-bairro', 'tomador.endereco.codigo_municipio': 'tom-cep',
     'servico.descricao': 'srv-descricao', 'servico.codigo_tributacao_nacional': 'srv-in-nacional',
     'servico.item_lista_servico': 'srv-in-item', 'valores.aliquota_iss': 'srv-in-aliquota',
+    'servico.codigo_nbs': 'srv-in-nbs', 'servico.ibs_cbs_classificacao_tributaria': 'srv-in-classificacao',
+    'servico.ibs_cbs_codigo_indicador_operacao': 'srv-in-indicador', 'servico.ibs_cbs_consumo_pessoal': 'srv-in-consumo',
     'valores.valor_servicos': 'val-servico', 'competencia': 'val-competencia'
   };
 
@@ -1068,13 +1092,13 @@
 
   function montarEnvio() {
     var srv = servicoEscolhido();
-    var servico = srv ? { id: srv.id } : {
+    var servico = srv ? { id: srv.id } : Object.assign(lerReforma('srv-in'), {
       codigo_tributacao_nacional: soNumeros(el('srv-in-nacional').value),
       item_lista_servico: el('srv-in-item').value.trim(),
       aliquota_iss: el('srv-in-aliquota').value.trim() === '' ? '' : lerValor(el('srv-in-aliquota').value),
       salvar: el('srv-salvar').checked,
       nome: el('srv-in-nome').value.trim()
-    };
+    });
     var cidadeUf = el('tom-cidade').value.split(' / ');
     return {
       chave_envio: chaveEnvio,
@@ -1456,6 +1480,7 @@
     var t = n.tomador_completo || {};
     var end = t.endereco || {};
     var s = n.servico || {};
+    var ibsCbs = n.ibs_cbs || {};
     var v = n.valores || {};
     var bruto = Number(v.valor_servicos || 0);
     var desconto = Number(v.desconto_incondicionado || 0);
@@ -1544,6 +1569,9 @@
       + '<dl class="nd-grade">'
       + campo('Código nacional', s.codigo_tributacao_nacional, true) + campo('Item LC 116', s.item_lista_servico, true)
       + campo('Código municipal', s.codigo_tributacao_municipal, true) + campo('CNAE', s.codigo_cnae, true)
+      + campo('Código NBS', s.codigo_nbs, true) + campo('Classificação IBS/CBS', ibsCbs.classificacao_tributaria, true)
+      + campo('Indicador da operação', ibsCbs.codigo_indicador_operacao, true)
+      + campo('Consumo pessoal', ibsCbs.consumo_pessoal === true ? 'Sim' : (ibsCbs.consumo_pessoal === false ? 'Não' : ''))
       + campo('Competência', mesPorExtenso(String(n.competencia || '').slice(0, 7)))
       + '</dl></section>'
       // Quanto custou
@@ -1570,7 +1598,7 @@
         + campo('Protocolo', n.nfse.protocolo, true)
         + '</dl>'
         + (n.nfse.chave_acesso
-          ? '<div class="nd-chave"><span class="nd-chave__rotulo">Chave de acesso</span><div class="chave"><span>' + escapar(String(n.nfse.chave_acesso).replace(/(\d{4})(?=\d)/g, '$1 ')) + '</span>'
+          ? '<div class="nd-chave"><span class="nd-chave__rotulo">Chave de acesso</span><div class="chave"><span>' + escapar(String(n.nfse.chave_acesso).replace(/([0-9A-Z]{4})(?=[0-9A-Z])/g, '$1 ')) + '</span>'
             + '<button type="button" class="btn btn--icone" data-copiar-chave="' + escapar(n.nfse.chave_acesso) + '" data-dica="Copiar" aria-label="Copiar chave de acesso"><i class="icone icone--p">content_copy</i></button></div></div>'
           : '')
         + '</section>';
@@ -1735,7 +1763,7 @@
       if (!termo) { return true; }
       var texto = [s.nome, s.descricao, s.item_lista_servico, s.codigo_tributacao_municipal].join(' ').toLowerCase();
       return texto.indexOf(termo) >= 0
-        || (termoNumeros !== '' && (String(s.codigo_tributacao_nacional || '') + ' ' + String(s.codigo_cnae || '')).indexOf(termoNumeros) >= 0);
+        || (termoNumeros !== '' && [s.codigo_tributacao_nacional, s.codigo_cnae, s.codigo_nbs, s.ibs_cbs_classificacao_tributaria].join(' ').indexOf(termoNumeros) >= 0);
     });
     if (!visiveis.length) {
       caixa.innerHTML = '<div class="cartao vazio" style="grid-column:1/-1"><i class="icone">search_off</i>'
@@ -1746,7 +1774,8 @@
       var codigos = [
         s.codigo_tributacao_nacional ? 'Nacional ' + s.codigo_tributacao_nacional : '',
         s.item_lista_servico ? 'LC 116 ' + s.item_lista_servico : '',
-        s.aliquota_iss !== null ? 'ISS ' + formatarValor(s.aliquota_iss).replace(',00', '') + '%' : ''
+        s.aliquota_iss !== null ? 'ISS ' + formatarValor(s.aliquota_iss).replace(',00', '') + '%' : '',
+        s.ibs_cbs_classificacao_tributaria ? 'IBS/CBS ' + s.ibs_cbs_classificacao_tributaria : ''
       ].filter(Boolean).map(function (c) { return '<span class="pilula pilula--neutro">' + escapar(c) + '</span>'; }).join('');
       return '<article class="cartao servico" data-id="' + s.id + '">'
         + '<div class="servico__topo"><h3>' + escapar(s.nome) + '</h3>'
@@ -1784,7 +1813,9 @@
   var CAMPOS_SERVICO = {
     nome: 'srvf-nome', descricao: 'srvf-descricao', codigo_tributacao_nacional: 'srvf-nacional',
     item_lista_servico: 'srvf-item', aliquota_iss: 'srvf-aliquota', valor_padrao: 'srvf-valor',
-    codigo_tributacao_municipal: 'srvf-municipal', codigo_cnae: 'srvf-cnae'
+    codigo_tributacao_municipal: 'srvf-municipal', codigo_cnae: 'srvf-cnae', codigo_nbs: 'srvf-nbs',
+    ibs_cbs_classificacao_tributaria: 'srvf-classificacao', ibs_cbs_codigo_indicador_operacao: 'srvf-indicador',
+    ibs_cbs_consumo_pessoal: 'srvf-consumo'
   };
 
   function abrirFormServico(s) {
@@ -1792,6 +1823,7 @@
     mostrarErrosForm(formServico, [], {}, 'servico-erro');
     el('servico-titulo').textContent = s ? 'Editar serviço' : 'Novo serviço';
     el('srvf-id').value = s ? s.id : '';
+    preencherReforma('srvf', s || {});
     if (s) {
       el('srvf-nome').value = s.nome || '';
       el('srvf-descricao').value = s.descricao || '';
@@ -1815,7 +1847,7 @@
     evento.preventDefault();
     var botao = el('botao-salvar-servico');
     botao.disabled = true;
-    var corpo = {
+    var corpo = Object.assign(lerReforma('srvf'), {
       nome: el('srvf-nome').value.trim(),
       descricao: el('srvf-descricao').value.trim(),
       codigo_tributacao_nacional: soNumeros(el('srvf-nacional').value),
@@ -1824,7 +1856,7 @@
       valor_padrao: el('srvf-valor').value.trim() === '' ? '' : lerValor(el('srvf-valor').value),
       codigo_tributacao_municipal: el('srvf-municipal').value.trim(),
       codigo_cnae: soNumeros(el('srvf-cnae').value)
-    };
+    });
     if (el('srvf-id').value) { corpo.id = Number(el('srvf-id').value); }
     api('POST', 'servicos.php', corpo).then(function () {
       fecharJanela('janela-servico');

@@ -8,7 +8,8 @@ declare(strict_types=1);
  *   {
  *     "chave_envio": "id gerado pelo navegador ao abrir o formulario",
  *     "tomador": { "cpf_cnpj", "nome", "email", "cep", "logradouro", "numero", "bairro", "codigo_municipio", "uf" },
- *     "servico": { "id": 3 }  ou  { "codigo_tributacao_nacional", "item_lista_servico", "aliquota_iss", "salvar": true, "nome" },
+ *     "servico": { "id": 3 }  ou  { "codigo_tributacao_nacional", "item_lista_servico", "aliquota_iss", "salvar": true, "nome" }
+ *                (aceita tambem codigo_nbs e ibs_cbs_*, como em servicos.php),
  *     "descricao": "Consultoria referente a {mes}",
  *     "competencia": "2026-11",
  *     "valores": { "valor_servicos": 1500, "iss_retido": false, "desconto_incondicionado": 0, "valor_ir": 0, ... }

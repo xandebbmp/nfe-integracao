@@ -41,13 +41,17 @@ final class ConfiguracoesPainel
     public const CHAVE_AMBIENTE = 'sistema.tpAmb';
 
     /**
-     * A PRODUCAO da NFS-e Nacional ja usa o modelo novo da Receita (XSD de
-     * 20/10/2026, com finNFSe)? true/false. Sem ajuste vale o arquivo
-     * (nacional.leiaute_por_ambiente). A homologacao ja usa o novo.
+     * Versao do leiaute da NFS-e Nacional na PRODUCAO: '1.01' ou '1.02'
+     * (NT 009, endereco /v2). Sem ajuste vale o arquivo
+     * (nacional.leiaute_por_ambiente). A homologacao ja usa a 1.02.
+     */
+    public const CHAVE_VERSAO_PRODUCAO = 'nacional.producao_versao_leiaute';
+    /**
+     * Ajuste anterior a 1.02 (true = 1.01 com finNFSe). So e lido, para quem
+     * ja tinha trocado: ligar a 1.02 tem de ser uma escolha nova.
      */
     public const CHAVE_MODELO_PRODUCAO = 'nacional.producao_modelo_novo';
-    public const LEIAUTE_NOVO = ['xsd' => '1.01', 'finNFSe' => true];
-    public const LEIAUTE_ANTIGO = ['xsd' => '1.01-producao', 'finNFSe' => false];
+    private const LEIAUTE_101_FINNFSE = ['versao' => '1.01', 'xsd' => '1.01', 'finNFSe' => true];
 
     private SistemaRepositorio $sistema;
 
@@ -230,23 +234,23 @@ final class ConfiguracoesPainel
         $producao = DpsXmlBuilder::leiaute(['tpAmb' => 1] + $painel);
         return [
             'atual' => (int)$painel['tpAmb'], 'arquivo' => $arquivo, 'no_painel' => $painel['tpAmb'] !== $arquivo,
-            // Modelo da nota NFS-e Nacional usado na producao.
-            'producao_modelo_novo' => (bool)$producao['finNFSe'],
+            // A producao da NFS-e Nacional usa o modelo novo (1.02)?
+            'producao_modelo_novo' => $producao['versao'] === '1.02',
         ];
     }
 
-    /** Diz ao sistema que a Receita passou (ou nao) a producao para o modelo novo. */
+    /** Passa a producao da NFS-e Nacional para o leiaute 1.02 (true) ou volta para o 1.01. */
     public function trocarModeloProducao(bool $novo, ?string $ip): array
     {
         $antes = $this->ambiente();
         if ($antes['producao_modelo_novo'] === $novo) {
             return ['ok' => true, 'mensagem' => 'Nada mudou.', 'ambiente' => $antes];
         }
-        $this->sistema->salvarAjuste(self::CHAVE_MODELO_PRODUCAO, $novo);
+        $this->sistema->salvarAjuste(self::CHAVE_VERSAO_PRODUCAO, $novo ? '1.02' : '1.01');
         (new ClienteRepositorio($this->pdo))->registrarLog(null, 'AMBIENTE_MODELO_ALTERADO', ['producao' => $novo ? 'NOVO' : 'ANTIGO'], $ip);
         return [
             'ok' => true,
-            'mensagem' => ($novo ? 'Produção agora usa o modelo NOVO da Receita (com finNFSe).' : 'Produção voltou para o modelo ANTIGO da Receita (sem finNFSe).')
+            'mensagem' => ($novo ? 'Produção agora usa o modelo NOVO da Receita (versão 1.02).' : 'Produção voltou para o modelo ANTERIOR da Receita (versão 1.01).')
                 . ' O worker passa a usar em até 1 minuto.',
             'ambiente' => $this->ambiente(),
         ];
@@ -292,9 +296,12 @@ final class ConfiguracoesPainel
         if ($tpAmb === 1 || $tpAmb === 2) {
             $cfg['tpAmb'] = $tpAmb;
         }
+        $versao = $ajustes[self::CHAVE_VERSAO_PRODUCAO] ?? null;
         $modeloNovo = $ajustes[self::CHAVE_MODELO_PRODUCAO] ?? null;
-        if (is_bool($modeloNovo)) {
-            $cfg['nacional']['leiaute_por_ambiente'][1] = $modeloNovo ? self::LEIAUTE_NOVO : self::LEIAUTE_ANTIGO;
+        if (is_string($versao) && isset(DpsXmlBuilder::LEIAUTES_PRODUCAO[$versao])) {
+            $cfg['nacional']['leiaute_por_ambiente'][1] = DpsXmlBuilder::LEIAUTES_PRODUCAO[$versao];
+        } elseif (is_bool($modeloNovo)) {
+            $cfg['nacional']['leiaute_por_ambiente'][1] = $modeloNovo ? self::LEIAUTE_101_FINNFSE : DpsXmlBuilder::LEIAUTES_PRODUCAO['1.01'];
         }
         return $cfg;
     }

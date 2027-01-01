@@ -26,17 +26,18 @@ use Xande\NfeIntegracao\Nfse\Pdf\DanfsePdf;
  *   - Recuperacao segura: se a chamada cair no meio (timeout), na proxima
  *     tentativa primeiro perguntamos ao Sefin "essa DPS ja virou nota?"
  *     (GET /dps/{id}). Assim nunca emitimos em duplicidade.
+ *   - Na producao, a 1.01 e a 1.02 tem enderecos diferentes. Consulta e
+ *     cancelamento usam a versao em que a NOTA foi enviada, e nao a versao
+ *     ligada agora: assim trocar o modelo no painel nao perde nota em
+ *     andamento nem deixa nota antiga sem cancelar.
  */
 final class ProvedorNacional implements ProvedorNfse
 {
-    private string $dirXsd;
-
     public function __construct(
         private array $cfg,
         private SefinNacionalCliente $cliente,
         private AssinadorXml $assinador
     ) {
-        $this->dirXsd = dirname(__DIR__, 3) . '/schemas/nfse/nacional/' . DpsXmlBuilder::leiaute($cfg)['xsd'];
     }
 
     public function padrao(): string
@@ -52,7 +53,7 @@ final class ProvedorNacional implements ProvedorNfse
     {
         // 1) Ja tentamos antes? Entao primeiro verifica se a DPS ja virou nota.
         if (!empty($documento['id_dps']) && !empty($documento['xml_enviado'])) {
-            $existente = $this->buscarPorDps((string)$documento['id_dps']);
+            $existente = $this->buscarPorDps($documento);
             if ($existente !== null) {
                 return $existente;
             }
@@ -73,7 +74,7 @@ final class ProvedorNacional implements ProvedorNfse
         $xmlAssinado = $this->assinar($montado['xml'], 'DPS', 'infDPS');
         $dadosEnvio = ['id_dps' => $montado['id_dps'], 'xml_enviado' => $xmlAssinado];
 
-        $errosXsd = ValidadorXsd::validar($xmlAssinado, $this->dirXsd . '/DPS_v' . $this->cfg['nacional']['versao_leiaute'] . '.xsd');
+        $errosXsd = ValidadorXsd::validar($xmlAssinado, self::arquivoXsd('DPS', DpsXmlBuilder::leiaute($this->cfg)));
         if ($errosXsd !== []) {
             return RetornoProvedor::rejeitado(self::mensagensXsd($errosXsd), $dadosEnvio);
         }
@@ -108,7 +109,7 @@ final class ProvedorNacional implements ProvedorNfse
             ]]);
         }
 
-        return $this->buscarPorDps((string)$documento['id_dps'])
+        return $this->buscarPorDps($documento)
             ?? RetornoProvedor::situacao(RetornoProvedor::NAO_ENCONTRADO, [], [[
                 'codigo' => 'DPS_NAO_LOCALIZADA',
                 'mensagem' => 'A DPS nao foi localizada no Sefin Nacional. E seguro reenviar o documento.',
@@ -127,7 +128,8 @@ final class ProvedorNacional implements ProvedorNfse
             return $this->consultarProcessamento($documento);
         }
 
-        $resposta = $this->cliente->consultarNfse($chave);
+        $cliente = $this->clienteDaNota($documento);
+        $resposta = $cliente->consultarNfse($chave);
         if ($resposta->falhaTemporaria()) {
             return RetornoProvedor::falhaTemporaria(self::descreverFalha($resposta));
         }
@@ -139,7 +141,7 @@ final class ProvedorNacional implements ProvedorNfse
         $dados = $this->dadosDaNfse($chave, $xmlNfse);
 
         // A NFS-e em si nao muda; cancelamento/substituicao aparecem como eventos.
-        $eventos = $this->cliente->listarEventos($chave);
+        $eventos = $cliente->listarEventos($chave);
         if ($eventos->falhaTemporaria()) {
             return RetornoProvedor::falhaTemporaria(self::descreverFalha($eventos));
         }
@@ -172,15 +174,16 @@ final class ProvedorNacional implements ProvedorNfse
             ]]);
         }
 
-        $xml = (new EventoXmlBuilder($this->cfg))->montar($chave, $evento);
+        $leiaute = $this->leiauteDaNota($documento);
+        $xml = (new EventoXmlBuilder($this->cfg, $leiaute['versao']))->montar($chave, $evento);
         $xmlAssinado = $this->assinar($xml, 'pedRegEvento', 'infPedReg');
 
-        $errosXsd = ValidadorXsd::validar($xmlAssinado, $this->dirXsd . '/pedRegEvento_v' . $this->cfg['nacional']['versao_leiaute'] . '.xsd');
+        $errosXsd = ValidadorXsd::validar($xmlAssinado, self::arquivoXsd('pedRegEvento', $leiaute));
         if ($errosXsd !== []) {
             return RetornoProvedor::eventoRejeitado(self::mensagensXsd($errosXsd), ['xml_enviado' => $xmlAssinado]);
         }
 
-        $resposta = $this->cliente->registrarEvento($chave, $xmlAssinado);
+        $resposta = $this->clienteDaNota($documento)->registrarEvento($chave, $xmlAssinado);
         if ($resposta->falhaTemporaria() || in_array($resposta->status, [401, 403], true)) {
             return RetornoProvedor::falhaTemporaria(self::descreverFalha($resposta), ['xml_enviado' => $xmlAssinado]);
         }
@@ -215,13 +218,44 @@ final class ProvedorNacional implements ProvedorNfse
     // Auxiliares
     // =================================================================
 
+    public static function arquivoXsd(string $documento, array $leiaute): string
+    {
+        return dirname(__DIR__, 3) . "/schemas/nfse/nacional/{$leiaute['xsd']}/{$documento}_v{$leiaute['versao']}.xsd";
+    }
+
+    /**
+     * Leiaute em que a nota foi enviada, lido do XML guardado. Fora da
+     * producao vale sempre o do ambiente: la existe um endereco so, que aceita
+     * uma versao por vez.
+     */
+    private function leiauteDaNota(array $documento): array
+    {
+        $atual = DpsXmlBuilder::leiaute($this->cfg);
+        if ((int)$this->cfg['tpAmb'] !== 1) {
+            return $atual;
+        }
+        $xml = (string)(($documento['xml_autorizado'] ?? '') ?: ($documento['xml_enviado'] ?? ''));
+        $versao = Xml::carregar($xml)?->documentElement?->getAttribute('versao') ?? '';
+
+        return $versao === $atual['versao'] ? $atual : (DpsXmlBuilder::LEIAUTES_PRODUCAO[$versao] ?? $atual);
+    }
+
+    private function clienteDaNota(array $documento): SefinNacionalCliente
+    {
+        $versao = $this->leiauteDaNota($documento)['versao'];
+        return $versao === DpsXmlBuilder::leiaute($this->cfg)['versao']
+            ? $this->cliente
+            : $this->cliente->em(DpsXmlBuilder::urlSefin($this->cfg, $versao));
+    }
+
     /**
      * Pergunta ao Sefin se a DPS ja gerou NFS-e.
      * Retorna null quando a DPS nao existe (HTTP 404).
      */
-    private function buscarPorDps(string $idDps): ?RetornoProvedor
+    private function buscarPorDps(array $documento): ?RetornoProvedor
     {
-        $resposta = $this->cliente->consultarDps($idDps);
+        $cliente = $this->clienteDaNota($documento);
+        $resposta = $cliente->consultarDps((string)$documento['id_dps']);
         if ($resposta->status === 404) {
             return null;
         }
@@ -234,7 +268,7 @@ final class ProvedorNacional implements ProvedorNfse
             return null;
         }
 
-        $nfse = $this->cliente->consultarNfse($chave);
+        $nfse = $cliente->consultarNfse($chave);
         if (!$nfse->sucesso()) {
             return RetornoProvedor::falhaTemporaria('DPS localizada, mas falhou ao baixar a NFS-e: ' . self::descreverFalha($nfse));
         }
