@@ -1,0 +1,76 @@
+# Carimbo em Docker (homologacao). Use pelo deploy/docker/carimbo.sh.
+# Nada aqui usa as portas 80/443: o nginx do servidor repassa para 127.0.0.1.
+name: carimbo-hml
+
+x-app: &app
+  image: carimbo-hml-app
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  environment:
+    TZ: America/Bahia
+  volumes:
+    - arquivos:/app/storage
+    - ../../config/database.local.php:/app/config/database.local.php:ro
+    - ../../config/nfe.local.php:/app/config/nfe.local.php:ro
+    - ../../config/nfse.local.php:/app/config/nfse.local.php:ro
+  depends_on:
+    banco: { condition: service_healthy }
+  logging: &logs
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  banco:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_DB: carimbo
+      POSTGRES_USER: carimbo
+      POSTGRES_PASSWORD_FILE: /run/secrets/banco_senha
+    secrets: [banco_senha]
+    volumes:
+      - dados-banco:/var/lib/postgresql/data
+    healthcheck:
+      # Pela rede (-h): durante a criacao do banco so o soquete local responde.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U carimbo -d carimbo"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logs
+
+  app:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: app
+
+  worker:
+    <<: *app
+    command: ["php", "bin/nfse_worker.php"]
+    deploy: { replicas: 2 }
+    # O worker termina a nota que esta enviando antes de sair.
+    stop_signal: SIGTERM
+    stop_grace_period: 120s
+
+  web:
+    image: carimbo-hml-web
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: web
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [app]
+    ports:
+      - "127.0.0.1:${CARIMBO_PORTA_INTERNA:-8091}:80"
+    logging: *logs
+
+secrets:
+  banco_senha:
+    file: ./segredos/banco_senha.txt
+
+volumes:
+  dados-banco:
+  arquivos:

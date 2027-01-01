@@ -18,6 +18,7 @@ e depois levar para a VPS: [`docs/manual-ambiente-local.md`](../docs/manual-ambi
 | `backup_banco.sh` | Backup do banco (manual ou diário) | Parte D |
 | `atualizar.sh` | Atualiza o sistema com segurança | Parte D |
 | `instalar_local.sh` | **Só para o computador local:** instala e configura tudo com um comando (homologação, porta 8080, sem HTTPS) | [Ambiente local](../docs/manual-ambiente-local.md), Etapa 2 |
+| `docker/carimbo.sh` | **Homologação em Docker**, num servidor que já roda outros sistemas: instala, atualiza e faz backup | [Docker](../docs/manual-docker-homologacao.md) |
 
 Para conferir a instalação a qualquer momento:
 

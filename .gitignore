@@ -37,3 +37,6 @@ config/database.local.php
 
 # Pasta local de certificados na raiz (NUNCA versionar)
 certificados/
+
+# Docker: senha do banco gerada na instalacao
+deploy/docker/segredos/
