@@ -1,0 +1,21 @@
+# So entra na imagem o que o sistema usa para rodar. Senhas, certificados,
+# XMLs e o .git ficam de fora (a lista abaixo e do que ENTRA).
+*
+!bin
+!composer.json
+!composer.lock
+!config
+!database
+!deploy/aplicar_banco.sh
+!deploy/docker/nginx
+!deploy/docker/php
+!json
+!public
+!schemas
+!src
+config/*.local.php
+**/.DS_Store
+**/.env*
+**/*.pfx
+**/*.p12
+**/*.pem
