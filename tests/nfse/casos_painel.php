@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Xande\NfeIntegracao\Nfse\NfseConfig;
 use Xande\NfeIntegracao\Nfse\Repositorio\ClienteRepositorio;
+use Xande\NfeIntegracao\Nfse\Repositorio\SistemaRepositorio;
 use Xande\NfeIntegracao\Nfse\Servico\ConfiguracoesPainel;
 use Xande\NfeIntegracao\Nfse\Servico\PortalAcesso;
 use Xande\NfeIntegracao\Nfse\Servico\EnvioEmail;
@@ -94,14 +95,19 @@ function testesPainelIntegracao(PDO $pdo, array $cfg): void
 
     // Modelo da nota NFS-e Nacional na producao (a Receita troca um dia).
     $leiauteProducao = fn () => DpsXmlBuilder::leiaute(['tpAmb' => 1] + NfseConfig::comClientes($arquivo, $pdo));
-    Apoio::igual(['xsd' => '1.01-producao', 'finNFSe' => false], $leiauteProducao(), 'modelo: producao comeca no antigo (do arquivo)');
+    Apoio::igual(['versao' => '1.01', 'xsd' => '1.01-producao', 'finNFSe' => false], $leiauteProducao(), 'modelo: producao comeca na 1.01 (do arquivo)');
     $r = $config->trocarModeloProducao(true, 'ip');
     Apoio::verificar($r['ok'] && $r['ambiente']['producao_modelo_novo'], 'modelo: painel passa a producao para o novo');
-    Apoio::igual(['xsd' => '1.01', 'finNFSe' => true], $leiauteProducao(), 'modelo: API e worker usam o XSD novo e enviam finNFSe');
+    Apoio::igual(['versao' => '1.02', 'xsd' => '1.02', 'finNFSe' => true], $leiauteProducao(), 'modelo: API e worker passam a usar a 1.02');
     Apoio::igual('AMBIENTE_MODELO_ALTERADO', $pdo->query("SELECT acao FROM fiscal_admin_log ORDER BY id DESC LIMIT 1")->fetchColumn(), 'modelo: troca fica no historico');
-    Apoio::verificar($config->trocarModeloProducao(false, 'ip')['ok'] && $leiauteProducao()['finNFSe'] === false, 'modelo: volta para o antigo');
-    Apoio::igual(['xsd' => '1.01', 'finNFSe' => true], DpsXmlBuilder::leiaute(['tpAmb' => 2] + NfseConfig::comClientes($arquivo, $pdo)), 'modelo: homologacao continua no novo');
-    $pdo->exec("DELETE FROM sistema_ajustes WHERE chave = 'nacional.producao_modelo_novo'");
+    Apoio::verificar($config->trocarModeloProducao(false, 'ip')['ok'] && $leiauteProducao()['versao'] === '1.01', 'modelo: volta para a 1.01');
+    Apoio::igual(['versao' => '1.02', 'xsd' => '1.02', 'finNFSe' => true], DpsXmlBuilder::leiaute(['tpAmb' => 2] + NfseConfig::comClientes($arquivo, $pdo)), 'modelo: homologacao continua no novo');
+    $pdo->exec("DELETE FROM sistema_ajustes WHERE chave = 'nacional.producao_versao_leiaute'");
+    // Quem ja tinha ligado o ajuste antigo (1.01 com finNFSe) NAO passa sozinho para a 1.02.
+    (new SistemaRepositorio($pdo))->salvarAjuste(ConfiguracoesPainel::CHAVE_MODELO_PRODUCAO, true);
+    Apoio::igual(['versao' => '1.01', 'xsd' => '1.01', 'finNFSe' => true], $leiauteProducao(), 'modelo: ajuste antigo do painel nao liga a 1.02');
+    Apoio::verificar($config->trocarModeloProducao(true, 'ip')['ok'] && $leiauteProducao()['versao'] === '1.02', 'modelo: escolher a 1.02 vale por cima do ajuste antigo');
+    $pdo->exec("DELETE FROM sistema_ajustes WHERE chave LIKE 'nacional.producao_%'");
     Apoio::igual('CONFIRMACAO_FALTANDO', $config->trocarAmbiente(1, 'sim', 'ip')['codigo'] ?? null, 'ambiente: producao sem digitar PRODUCAO nao troca');
     Apoio::igual(2, NfseConfig::comClientes($arquivo, $pdo)['tpAmb'], 'ambiente: continua homologacao');
     ClienteRepositorio::$autor = 'Ana Paula Lima <ana@empresa.com.br>';

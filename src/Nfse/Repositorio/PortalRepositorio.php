@@ -270,12 +270,19 @@ final class PortalRepositorio
             ':cnae' => $s['codigo_cnae'],
             ':aliquota' => $s['aliquota_iss'],
             ':valor' => $s['valor_padrao'],
+            ':nbs' => $s['codigo_nbs'],
+            ':classificacao' => $s['ibs_cbs_classificacao_tributaria'],
+            ':indicador' => $s['ibs_cbs_codigo_indicador_operacao'],
+            // Texto porque o PDO transformaria false em ''.
+            ':consumo' => $s['ibs_cbs_consumo_pessoal'] === null ? null : ($s['ibs_cbs_consumo_pessoal'] ? 'true' : 'false'),
         ];
         if ($id === null) {
             $stmt = $this->pdo->prepare(
                 'INSERT INTO portal_servicos (cnpj, nome, descricao, codigo_tributacao_nacional, item_lista_servico,
-                        codigo_tributacao_municipal, codigo_cnae, aliquota_iss, valor_padrao)
-                 VALUES (:cnpj, :nome, :descricao, :nacional, :item, :municipal, :cnae, :aliquota, :valor) RETURNING id'
+                        codigo_tributacao_municipal, codigo_cnae, aliquota_iss, valor_padrao, codigo_nbs,
+                        ibs_cbs_classificacao_tributaria, ibs_cbs_codigo_indicador_operacao, ibs_cbs_consumo_pessoal)
+                 VALUES (:cnpj, :nome, :descricao, :nacional, :item, :municipal, :cnae, :aliquota, :valor, :nbs,
+                        :classificacao, :indicador, :consumo) RETURNING id'
             );
             $stmt->execute($valores);
             return (int)$stmt->fetchColumn();
@@ -284,7 +291,8 @@ final class PortalRepositorio
             'UPDATE portal_servicos
                 SET nome = :nome, descricao = :descricao, codigo_tributacao_nacional = :nacional, item_lista_servico = :item,
                     codigo_tributacao_municipal = :municipal, codigo_cnae = :cnae, aliquota_iss = :aliquota,
-                    valor_padrao = :valor, atualizado_em = CURRENT_TIMESTAMP
+                    valor_padrao = :valor, codigo_nbs = :nbs, ibs_cbs_classificacao_tributaria = :classificacao,
+                    ibs_cbs_codigo_indicador_operacao = :indicador, ibs_cbs_consumo_pessoal = :consumo, atualizado_em = CURRENT_TIMESTAMP
               WHERE cnpj = :cnpj AND id = :id'
         );
         $stmt->execute($valores + [':id' => $id]);

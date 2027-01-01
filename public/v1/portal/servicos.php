@@ -7,7 +7,10 @@ declare(strict_types=1);
  * GET    /v1/portal/servicos.php            lista
  * POST   /v1/portal/servicos.php            cria (sem id) ou altera (com id)
  *          { "id"?, "nome", "descricao", "codigo_tributacao_nacional", "item_lista_servico",
- *            "codigo_tributacao_municipal"?, "codigo_cnae"?, "aliquota_iss", "valor_padrao"? }
+ *            "codigo_tributacao_municipal"?, "codigo_cnae"?, "aliquota_iss", "valor_padrao"?,
+ *            "codigo_nbs"? (9 numeros), "ibs_cbs_classificacao_tributaria"? e "ibs_cbs_codigo_indicador_operacao"?
+ *            (6 numeros, os dois juntos), "ibs_cbs_consumo_pessoal"? (true, false ou null) }
+ *          Ao alterar, campo de NBS/IBS/CBS que nao vier no corpo fica como estava.
  * DELETE /v1/portal/servicos.php?id=N       esconde o servico
  *
  * POST e DELETE exigem o cabecalho X-Portal: 1.

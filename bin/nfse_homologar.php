@@ -47,6 +47,7 @@ use Xande\NfeIntegracao\Nfse\Infra\SoapGravador;
 use Xande\NfeIntegracao\Nfse\Infra\TransporteGravador;
 use Xande\NfeIntegracao\Nfse\Infra\ValidadorXsd;
 use Xande\NfeIntegracao\Nfse\Nacional\DpsXmlBuilder;
+use Xande\NfeIntegracao\Nfse\Nacional\ProvedorNacional;
 use Xande\NfeIntegracao\Nfse\NfseConfig;
 use Xande\NfeIntegracao\Nfse\ProvedorFactory;
 use Xande\NfeIntegracao\Nfse\Salvador\RpsXmlBuilder;
@@ -207,7 +208,7 @@ if (isset($opcoes['so-validar'])) {
         $dom = new DOMDocument();
         $dom->loadXML($montado['xml']);
         $assinador->assinarNo($dom, $dom->getElementsByTagName('infDPS')->item(0), $dom->documentElement, 'Id');
-        $xsd = "{$raiz}/schemas/nfse/nacional/{$cfg['nacional']['versao_leiaute']}/DPS_v{$cfg['nacional']['versao_leiaute']}.xsd";
+        $xsd = ProvedorNacional::arquivoXsd('DPS', DpsXmlBuilder::leiaute($cfg));
     } else {
         $montado = (new RpsXmlBuilder($cfg))->montarEnvioLote($documento);
         $dom = $montado['dom'];

@@ -181,7 +181,11 @@ final class PortalEmissao
             }
             $codigos = $salvo;
         } else {
-            $codigos = [
+            ['codigos' => $reforma, 'erros' => $errosReforma] = PortalServicos::codigosReforma($s);
+            foreach ($errosReforma as $erro) {
+                $erros[] = self::erroCampo("servico.{$erro['campo']}", $erro['mensagem'], '');
+            }
+            $codigos = $reforma + [
                 'codigo_tributacao_nacional' => preg_replace('/\D/', '', (string)($s['codigo_tributacao_nacional'] ?? '')) ?: null,
                 'item_lista_servico' => trim((string)($s['item_lista_servico'] ?? '')) ?: null,
                 'codigo_tributacao_municipal' => trim((string)($s['codigo_tributacao_municipal'] ?? '')) ?: null,
@@ -249,6 +253,7 @@ final class PortalEmissao
             'item_lista_servico' => $codigos['item_lista_servico'],
             'codigo_tributacao_municipal' => $codigos['codigo_tributacao_municipal'],
             'codigo_cnae' => $padrao === Padrao::SALVADOR ? $codigos['codigo_cnae'] : null,
+            'codigo_nbs' => $padrao === Padrao::NACIONAL ? ($codigos['codigo_nbs'] ?? null) : null,
         ], static fn($valor) => $valor !== null && $valor !== '');
 
         $documento = [
@@ -258,6 +263,18 @@ final class PortalEmissao
         ];
         if ($padrao === Padrao::NACIONAL) {
             $documento['competencia'] = $competencia;
+            // Sem os codigos do contador, a nota sai sem IBS/CBS (como antes).
+            $classificacao = $codigos['ibs_cbs_classificacao_tributaria'] ?? null;
+            if ($classificacao !== null) {
+                $documento['ibs_cbs'] = [
+                    'cst' => substr($classificacao, 0, 3),
+                    'classificacao_tributaria' => $classificacao,
+                    'codigo_indicador_operacao' => $codigos['ibs_cbs_codigo_indicador_operacao'],
+                ];
+                if ($codigos['ibs_cbs_consumo_pessoal'] !== null) {
+                    $documento['ibs_cbs']['consumo_pessoal'] = $codigos['ibs_cbs_consumo_pessoal'];
+                }
+            }
         }
 
         return ['ok' => true, 'documento' => $documento, 'tomador' => $tomador, 'servico_novo' => $servicoNovo];

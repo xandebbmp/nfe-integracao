@@ -62,15 +62,16 @@ $cfg = [
     // ---------------------------------------------------------------
     'nacional' => [
         'versao_leiaute' => '1.01',
-        // Producao e Producao Restrita (homologacao) estao em leiautes
-        // DIFERENTES: o XSD de 20/10/2026 (com finNFSe obrigatorio) so vale
-        // na Producao Restrita. Pasta do XSD em schemas/nfse/nacional/ e se
-        // envia finNFSe. Quando a Receita virar a producao, troque pelo PAINEL
-        // (Sistema > Ambiente de emissao > Modelo da nota na producao), que
-        // vale por cima daqui.
+        // Leiaute de cada ambiente: versao da DPS, pasta do XSD em
+        // schemas/nfse/nacional/ e se envia finNFSe em infDPS.
+        // Desde 08/12/2026 (NT 009) a producao aceita duas versoes, cada uma
+        // no seu endereco: 1.01 em /SefinNacional e 1.02 em /v2. O fim da 1.01
+        // ainda nao tem data. Troque a producao pelo PAINEL (Sistema > Ambiente
+        // de emissao > Modelo da nota), que vale por cima daqui.
+        // A homologacao tem um endereco so, que passou para a 1.02.
         'leiaute_por_ambiente' => [
-            1 => ['xsd' => '1.01-producao', 'finNFSe' => false],
-            2 => ['xsd' => '1.01', 'finNFSe' => true],
+            1 => ['versao' => '1.01', 'xsd' => '1.01-producao', 'finNFSe' => false],
+            2 => ['versao' => '1.02', 'xsd' => '1.02', 'finNFSe' => true],
         ],
         'serie_dps' => '1',
         'algoritmo_assinatura' => 'sha256',
@@ -78,6 +79,10 @@ $cfg = [
         'url_sefin' => [
             1 => 'https://sefin.nfse.gov.br/SefinNacional',
             2 => 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
+        ],
+        // Versao com endereco proprio no ambiente. Sem linha aqui, vale url_sefin.
+        'url_sefin_por_versao' => [
+            '1.02' => [1 => 'https://sefin.nfse.gov.br/v2'],
         ],
     ],
 

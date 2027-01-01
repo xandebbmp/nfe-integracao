@@ -10,7 +10,7 @@ declare(strict_types=1);
  *   troca para o sistema todo (NF-e e NFS-e; API, portal e worker).
  *   Producao exige a palavra PRODUCAO. Fica no historico com quem trocou.
  * POST /v1/admin/ambiente.php  { "producao_modelo_novo": true|false }
- *   a Receita passou a producao da NFS-e Nacional para o modelo novo (finNFSe)?
+ *   producao da NFS-e Nacional no leiaute 1.02 (true) ou no 1.01 (false).
  *
  * So o PAINEL ADMIN (pessoas do painel ou chave de emergencia) chega aqui:
  * usuarios do portal das empresas nunca passam pelo exigirAdmin().

@@ -375,6 +375,7 @@ sistemas é o **webhook** (seção 11). O stream é pensado para telas.
 | `0010` | Portal: papel de administrador dos usuários (`portal_usuarios.administrador`) |
 | `0011` | Portal: notas recorrentes (`portal_recorrencias`) |
 | `0012` | Portal: "Esqueci a senha" e fila de e-mails (`portal_redefinicoes`, `sistema_emails`) |
+| `0018` | Portal: NBS e IBS/CBS nos serviços salvos (`portal_servicos`) |
 
 - **Backup diário:** `deploy/backup_banco.sh`, no cron. Veja o manual de
   implantação, seção "Backup".
@@ -529,11 +530,14 @@ usa esta chave; usuários do portal (nem o responsável da empresa) não podem.
 - O que está no painel vale por cima do `tpAmb` do arquivo; o worker passa a
   usar o novo ambiente em até 1 minuto.
 - A troca fica no **histórico** com o nome de quem fez.
-- **Modelo da nota NFS-e Nacional na produção:** a Receita ainda usa o modelo
-  antigo na produção (sem `finNFSe`) e o novo, de 20/10/2026, na homologação.
-  Quando ela mudar a produção, as notas de produção voltam com **E1235** pedindo
-  o `finNFSe`: clique em **A Receita mudou: usar o modelo novo na produção** e
-  use **↻ Reenviar** nas notas recusadas. Dá para voltar pelo mesmo lugar.
+- **Modelo da nota NFS-e Nacional na produção:** a Receita aceita dois modelos,
+  o 1.01 e o 1.02, e ainda não marcou o fim do 1.01. O sistema sai de fábrica no
+  1.01 na produção e no 1.02 na homologação. Antes de trocar: aplique o script
+  `0019` (**Atualizar banco**) e autorize uma nota em homologação. Depois clique
+  em **Usar o modelo 1.02**. Vale para todas as empresas. Se as notas voltarem
+  com **E1235**, clique em **Voltar para o modelo 1.01** e use **↻ Reenviar**.
+  Notas já emitidas em um modelo continuam podendo ser consultadas e canceladas
+  depois da troca.
 
 **Primeira vez:** entre com a chave de emergência, clique em **Atualizar
 banco** (Sistema), cadastre você em **Pessoas do painel**, saia e entre com
@@ -876,6 +880,9 @@ sessões abertas.
 - tomadores ficam salvos na primeira nota (`portal_tomadores`);
 - serviços salvos com códigos e alíquota (`portal_servicos`): escolhidos numa
   lista. Um serviço novo pode ser salvo na própria emissão;
+- NBS, IBS e CBS vêm do serviço (script `0018`), só no Padrão Nacional. Quem
+  define os códigos é o contador. Vazios, a nota sai sem IBS/CBS, **sem
+  bloqueio nem aviso**;
 - clique duplo não gera nota em dobro (referência `PORTAL-<id do envio>`).
 
 **Outras telas do portal:**
@@ -915,7 +922,9 @@ sessões abertas.
     bloqueada, limite do plano), tenta uma vez por dia e o motivo aparece
     no cartão, que fica esperando o cliente.
   Cada mês tem a referência `PORTAL-rec-<id>-<AAAAMM>`, então a mesma nota
-  nunca sai duas vezes. Pausar e retomar não gera notas atrasadas: segue do
+  nunca sai duas vezes. Os códigos fiscais (IBS/CBS inclusive) são os do
+  serviço no dia da emissão: mudar o serviço vale para as próximas notas.
+  Pausar e retomar não gera notas atrasadas: segue do
   próximo dia marcado. Apagar não mexe nas notas já emitidas.
 - **Guias do Simples** (scripts `0015` e `0016`): as guias DAS que a
   contabilidade anexou no Fechamento do mês, mais nova primeiro. Situação

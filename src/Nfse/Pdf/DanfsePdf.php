@@ -202,7 +202,8 @@ final class DanfsePdf
     private function blocoDestinatario(): void
     {
         $this->divisoria();
-        $base = '//n:infDPS/n:IBSCBS/n:dest';
+        // Na 1.02 o destinatario saiu do IBSCBS e foi para infDPS.
+        $base = $this->existe('//n:infDPS/n:dest') ? '//n:infDPS/n:dest' : '//n:infDPS/n:IBSCBS/n:dest';
         if (!$this->existe($base)) {
             $this->mensagemDoBloco('O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO');
             return;
@@ -268,7 +269,7 @@ final class DanfsePdf
         // Linha opcional (NT nota 5): so aparece se houver algum dado.
         $bm = $this->v($m . '/n:BM/n:tpBM');
         $calcBm = $this->primeiro(['//n:infNFSe/n:valores/n:vCalcBM', '//n:infNFSe/n:valores/n:vRedBCBM']);
-        $deducoes = $this->primeiro(['//n:infDPS/n:valores/n:vDedRed/n:vDR', '//n:infNFSe/n:valores/n:vCalcDR']);
+        $deducoes = $this->primeiro(['//n:infDPS/n:valores/n:vDedRed/n:vDR', '//n:infNFSe/n:valores/n:vCalcDR', '//n:infNFSe/n:valores/n:vCalcAjusteBCISSQN']);
         $descIncond = $this->v('//n:infDPS/n:valores/n:vDescCondIncond/n:vDescIncond');
         if ($bm . $calcBm . $deducoes . $descIncond !== '') {
             $this->linhaDeCampos([['Benefício Municipal', $this->traco($bm)], ['Cálculo do BM', $this->moeda($calcBm)], ['Total Deduções/Reduções', $this->moeda($deducoes)], ['Desconto Incondicionado', $this->moeda($descIncond)]]);
@@ -310,8 +311,10 @@ final class DanfsePdf
         $this->divisoria();
         $i = '//n:infNFSe/n:IBSCBS';
         $d = '//n:infDPS/n:IBSCBS';
-        $cst = $this->v($d . '/n:valores/n:trib/n:gIBSCBS/n:CST');
-        $classTrib = $this->v($d . '/n:valores/n:trib/n:gIBSCBS/n:cClassTrib');
+        // CST e cClassTrib ficam em gIBSCBS no leiaute antigo e direto em trib no novo.
+        $t = $d . '/n:valores/n:trib';
+        $cst = $this->v($t . '/n:gIBSCBS/n:CST') ?: $this->v($t . '/n:CST');
+        $classTrib = $this->v($t . '/n:gIBSCBS/n:cClassTrib') ?: $this->v($t . '/n:cClassTrib');
         $indOp = $this->v($d . '/n:cIndOp');
         $locIncid = $this->v($i . '/n:cLocalidadeIncid');
         $operacao = $indOp . $locIncid === '' ? '-' : implode(' / ', array_filter([$indOp, $locIncid, $this->v($i . '/n:xLocalidadeIncid'), self::ufDoIbge($locIncid)]));
@@ -320,7 +323,7 @@ final class DanfsePdf
         $this->tituloDoBloco('TRIBUTAÇÃO IBS / CBS');
         $this->linhaDeCampos([null, ['CST / cClassTrib', $cst . $classTrib === '' ? '-' : $cst . ' / ' . $classTrib], ['Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF', $this->cortar($operacao, 56), 2]]);
         $this->linhaDeCampos([
-            ['Exclusões e Reduções da Base de Cálculo', $this->moeda($this->v($i . '/n:valores/n:vCalcReeRepRes'))],
+            ['Exclusões e Reduções da Base de Cálculo', $this->moeda($this->v($i . '/n:valores/n:vCalcReeRepRes') ?: $this->v($i . '/n:valores/n:vCalcAjusteBCIBSCBS'))],
             ['Base de Cálculo Após Exclusões e Reduções', $this->moeda($this->v($i . '/n:valores/n:vBC'))],
             ['Red. Alíquota IBS / Red. Alíquota CBS', $percentual($i . '/n:valores/n:uf/n:pRedAliqUF') . ' / ' . $percentual($i . '/n:valores/n:mun/n:pRedAliqMun') . ' / ' . $percentual($i . '/n:valores/n:fed/n:pRedAliqCBS')],
             ['Alíquota - IBS UF / IBS Mun', $percentual($i . '/n:valores/n:uf/n:pIBSUF') . ' / ' . $percentual($i . '/n:valores/n:mun/n:pIBSMun')],

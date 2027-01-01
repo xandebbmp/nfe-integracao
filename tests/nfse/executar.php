@@ -185,7 +185,7 @@ Apoio::verificar(str_contains((string)$retorno->dados['xml_autorizado'], '<nNFSe
 $enviado = json_decode((string)$http->requisicoes[0]['corpo'], true);
 $dps = SefinNacionalCliente::descompactar($enviado['dpsXmlGZipB64'] ?? null);
 Apoio::igual('https://sefin.teste/nfse', $http->requisicoes[0]['url'], 'POST em {sefin}/nfse');
-Apoio::igual([], ValidadorXsd::validar((string)$dps, "{$raiz}/schemas/nfse/nacional/1.01/DPS_v1.01.xsd"), 'DPS enviada passa no XSD oficial 1.01');
+Apoio::igual([], ValidadorXsd::validar((string)$dps, "{$raiz}/schemas/nfse/nacional/1.02/DPS_v1.02.xsd"), 'DPS enviada passa no XSD oficial 1.02');
 Apoio::verificar(assinaturaValida((string)$dps, 'infDPS', 'Id'), 'assinatura da DPS confere (digest + RSA-SHA256)');
 Apoio::igual('DPS292740824198666200016000001000000000000015', Xml::valor((string)$dps, 'DPS') !== null ? (new DOMXPath(Xml::carregar($dps)))->evaluate('string(//*[local-name()="infDPS"]/@Id)') : null, 'Id da DPS = DPS+municipio+tipo+CNPJ+serie+numero');
 
@@ -193,7 +193,7 @@ $eventoXml = (new EventoXmlBuilder($cfg))->montar($chave, ['tipo_evento' => '101
 $domEvento = new DOMDocument();
 $domEvento->loadXML($eventoXml);
 (new AssinadorXml(Apoio::certificado(), 'sha256'))->assinarNo($domEvento, $domEvento->getElementsByTagName('infPedReg')->item(0), $domEvento->documentElement, 'Id');
-Apoio::igual([], ValidadorXsd::validar($domEvento->saveXML(), "{$raiz}/schemas/nfse/nacional/1.01/pedRegEvento_v1.01.xsd"), 'pedido de cancelamento passa no XSD oficial');
+Apoio::igual([], ValidadorXsd::validar($domEvento->saveXML(), "{$raiz}/schemas/nfse/nacional/1.02/pedRegEvento_v1.02.xsd"), 'pedido de cancelamento passa no XSD oficial');
 
 // Simples Nacional ME/EPP: percentual de tributos (pTotTribSN) vem do cadastro se a nota nao trouxer.
 $cfgMeEpp = $cfg;
@@ -211,10 +211,10 @@ provedorNacional($cfgMeEpp, $http)->emitir(Apoio::documentoNacional());
 $dps = (string)SefinNacionalCliente::descompactar(json_decode((string)$http->requisicoes[0]['corpo'], true)['dpsXmlGZipB64'] ?? null);
 Apoio::verificar(str_contains($dps, '<pTotTribSN>2.00</pTotTribSN>') && !str_contains($dps, '<indTotTrib>'), 'ME/EPP: DPS usa o percentual do cadastro (pTotTribSN 2.00)');
 Apoio::verificar(!str_contains($dps, '<pAliq>'), 'ME/EPP com ISS no Simples e sem retencao: DPS sem pAliq (o Sefin recusa)');
-Apoio::igual([], ValidadorXsd::validar($dps, "{$raiz}/schemas/nfse/nacional/1.01/DPS_v1.01.xsd"), 'ME/EPP: DPS com pTotTribSN passa no XSD');
+Apoio::igual([], ValidadorXsd::validar($dps, "{$raiz}/schemas/nfse/nacional/1.02/DPS_v1.02.xsd"), 'ME/EPP: DPS com pTotTribSN passa no XSD');
 
 // Producao e Producao Restrita em leiautes diferentes (E1235 em producao com finNFSe).
-Apoio::verificar(str_contains($dps, '<finNFSe>0</finNFSe>'), 'homologacao: DPS envia finNFSe (XSD de 20/10/2026)');
+Apoio::verificar(str_contains($dps, '<finNFSe>0</finNFSe>'), 'homologacao: DPS envia finNFSe (1.02)');
 $cfgProducao = $cfgMeEpp;
 $cfgProducao['tpAmb'] = 1;
 $http = new TransporteFalso();
@@ -247,7 +247,7 @@ Apoio::igual(StatusNfse::AUTORIZADO, $retorno->status, 'MEI: nota autorizada');
 Apoio::verificar(str_contains($dps, '<opSimpNac>2</opSimpNac>') && !str_contains($dps, '<regApTribSN>'), 'MEI: DPS com opSimpNac 2 e sem regApTribSN');
 Apoio::verificar(!str_contains($dps, '<pAliq>'), 'MEI sem retencao: DPS sem pAliq (ISS no DAS-MEI)');
 Apoio::verificar(!str_contains($dps, '<pTotTribSN>') && str_contains($dps, '<indTotTrib>0</indTotTrib>'), 'MEI: % do Simples antigo do cadastro nao vai na nota');
-Apoio::igual([], ValidadorXsd::validar($dps, "{$raiz}/schemas/nfse/nacional/1.01/DPS_v1.01.xsd"), 'MEI: DPS passa no XSD');
+Apoio::igual([], ValidadorXsd::validar($dps, "{$raiz}/schemas/nfse/nacional/1.02/DPS_v1.02.xsd"), 'MEI: DPS passa no XSD');
 
 $docMeiRetido = Apoio::documentoNacional();
 $docMeiRetido['payload']['valores']['iss_retido'] = true;
@@ -256,6 +256,9 @@ $http->responder(201, respostaSefinAutorizada($chave));
 provedorNacional($cfgMei, $http)->emitir($docMeiRetido);
 $dps = (string)SefinNacionalCliente::descompactar(json_decode((string)$http->requisicoes[0]['corpo'], true)['dpsXmlGZipB64'] ?? null);
 Apoio::verificar(str_contains($dps, '<pAliq>5.00</pAliq>'), 'MEI com ISS retido pelo tomador: DPS envia pAliq');
+
+require __DIR__ . '/casos_ibs_cbs.php';
+require __DIR__ . '/casos_leiaute_102.php';
 
 // ===========================================================================
 echo "\n[3] Padrao Nacional - rejeicao, falha e recuperacao\n";
@@ -280,7 +283,7 @@ $http->responder(200, json_encode(['chaveAcesso' => $chave, 'nfseXmlGZipB64' => 
 $retorno = provedorNacional($cfg, $http)->emitir(Apoio::documentoNacional($retorno->dados));
 Apoio::igual(StatusNfse::AUTORIZADO, $retorno->status, 'retentativa encontra a DPS ja autorizada');
 Apoio::igual(['GET', 'GET'], array_column($http->requisicoes, 'metodo'), 'retentativa NAO faz novo POST (sem duplicidade)');
-Apoio::verificar(str_ends_with($http->requisicoes[0]['url'], '/dps/DPS292740824198666200016000001000000000000015'), 'consulta GET /dps/{id}');
+Apoio::verificar(str_ends_with($http->requisicoes[0]['url'], '/dps/292740824198666200016000001000000000000015'), 'consulta GET /dps/{id}, so com os 42 numeros');
 
 // Consulta de NFS-e cancelada.
 $http = new TransporteFalso();
@@ -439,6 +442,33 @@ if (!$dsn) {
         array_replace($payload, ['referencia' => 'PEDIDO-2']),
     ]]);
     Apoio::verificar($lote['ok'], 'lote com 2 documentos aceito');
+
+    // Script 0019: o banco guarda a chave com letras da 1.02 e recusa formato errado.
+    $gravaChave = static function (string $valor) use ($pdo): bool {
+        $pdo->beginTransaction();
+        try {
+            return $pdo->prepare('UPDATE nfse_documentos SET chave_acesso = ? WHERE id = (SELECT id FROM nfse_documentos LIMIT 1)')->execute([$valor]);
+        } catch (PDOException) {
+            return false;
+        } finally {
+            $pdo->rollBack();
+        }
+    };
+    Apoio::igual([true, true, true, false, false], array_map($gravaChave, [$chave102, str_repeat('1', 50), str_repeat('1', 44), strtolower($chave102), 'A' . substr($chave102, 1)]),
+        'banco: aceita chave 1.02, chave antiga e chave da NF-e; recusa minuscula e letra fora do lugar');
+    // O deploy/aplicar_banco.sh roda TODOS os scripts de novo, com notas ja gravadas.
+    $pdo->prepare('UPDATE nfse_documentos SET chave_acesso = ? WHERE id = (SELECT id FROM nfse_documentos ORDER BY id LIMIT 1)')->execute([$chave102]);
+    $erroScripts = null;
+    foreach ($scripts as $script) {
+        try {
+            $pdo->exec((string)file_get_contents($script));
+        } catch (PDOException $e) {
+            $pdo->exec('ROLLBACK');
+            $erroScripts ??= basename($script) . ': ' . $e->getMessage();
+        }
+    }
+    Apoio::igual(null, $erroScripts, 'banco: scripts rodam de novo com nota de chave 1.02 gravada');
+    $pdo->exec('UPDATE nfse_documentos SET chave_acesso = NULL');
     [$doc1, $doc2] = array_map(fn($d) => $documentos->buscar($d['id']), $lote['documentos']);
     Apoio::igual([1, 2], [$doc1['numero'], $doc2['numero']], 'numeracao DPS sequencial reservada (1, 2)');
 

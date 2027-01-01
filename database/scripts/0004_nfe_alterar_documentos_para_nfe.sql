@@ -53,7 +53,10 @@ ALTER TABLE public.nfse_documentos
 ALTER TABLE public.nfse_documentos DROP CONSTRAINT IF EXISTS nfse_documentos_chave_chk;
 ALTER TABLE public.nfse_documentos
     ADD CONSTRAINT nfse_documentos_chave_chk
-        CHECK (chave_acesso IS NULL OR chave_acesso ~ '^([0-9]{44}|[0-9]{50})$');
+        -- NFS-e: formato da 1.02 (0019). Fica igual aqui porque o deploy roda
+        -- este script de novo, com notas de chave com letras ja gravadas.
+        CHECK (chave_acesso IS NULL
+            OR chave_acesso ~ '^([0-9]{44}|[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9])$');
 
 ALTER TABLE public.nfse_documentos
     ADD COLUMN IF NOT EXISTS protocolo_autorizacao VARCHAR(20);

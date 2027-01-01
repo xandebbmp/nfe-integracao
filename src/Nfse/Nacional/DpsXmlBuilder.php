@@ -28,6 +28,12 @@ final class DpsXmlBuilder
     public const NAMESPACE = 'http://www.sped.fazenda.gov.br/nfse';
     public const VERSAO_APLICATIVO = 'NfePHP-NFSe-1.0';
 
+    /** Leiautes que a producao da Receita aceita hoje, por versao (cada um no seu endereco). */
+    public const LEIAUTES_PRODUCAO = [
+        '1.01' => ['versao' => '1.01', 'xsd' => '1.01-producao', 'finNFSe' => false],
+        '1.02' => ['versao' => '1.02', 'xsd' => '1.02', 'finNFSe' => true],
+    ];
+
     public function __construct(private array $cfg)
     {
     }
@@ -69,7 +75,7 @@ final class DpsXmlBuilder
 
         $dom = new DOMDocument('1.0', 'UTF-8');
         $dps = $dom->createElementNS(self::NAMESPACE, 'DPS');
-        $dps->setAttribute('versao', (string)$this->cfg['nacional']['versao_leiaute']);
+        $dps->setAttribute('versao', self::leiaute($this->cfg)['versao']);
         $dom->appendChild($dps);
 
         $inf = Xml::filho($dom, $dps, 'infDPS');
@@ -82,8 +88,8 @@ final class DpsXmlBuilder
         Xml::filho($dom, $inf, 'nDPS', (string)$numero);
         Xml::filho($dom, $inf, 'dCompet', (string)($p['competencia'] ?? $agora->format('Y-m-d')));
         Xml::filho($dom, $inf, 'tpEmit', '1'); // 1 = prestador
-        // Finalidade da NFS-e: obrigatoria no XSD de 20/10/2026 (hoje so na
-        // Producao Restrita; a producao ainda recusa o campo). 0 = NFS-e regular.
+        // Finalidade da NFS-e: obrigatoria na 1.02; a 1.01 da producao recusa
+        // o campo. 0 = NFS-e regular.
         if (self::leiaute($this->cfg)['finNFSe']) {
             Xml::filho($dom, $inf, 'finNFSe', '0');
         }
@@ -92,21 +98,40 @@ final class DpsXmlBuilder
         $this->montarSubstituicao($dom, $inf, $p);
         $this->montarPrestador($dom, $inf, $emitente);
         $this->montarTomador($dom, $inf, $p['tomador'] ?? null);
+        if (self::indDestNaRaiz($this->cfg)) {
+            Xml::filho($dom, $inf, 'indDest', '0'); // 0 = o destinatario e o proprio tomador
+        }
         $this->montarServico($dom, $inf, $p['servico'], (string)$emitente['codigo_municipio']);
         $this->montarValores($dom, $inf, self::valoresComPadraoDoEmitente($p['valores'], $emitente), $emitente);
+        $this->montarIbsCbs($dom, $inf, $p['ibs_cbs'] ?? null);
 
         return ['xml' => $dom->saveXML($dom->documentElement), 'id_dps' => $idDps];
     }
 
     /**
      * Leiaute do ambiente (config nacional.leiaute_por_ambiente):
-     * ['xsd' => pasta em schemas/nfse/nacional, 'finNFSe' => envia o campo?].
+     * ['versao' => versao da DPS, 'xsd' => pasta em schemas/nfse/nacional,
+     *  'finNFSe' => envia o campo em infDPS?].
      */
     public static function leiaute(array $cfg): array
     {
         $tpAmb = (int)$cfg['tpAmb'];
-        $padrao = ['xsd' => (string)$cfg['nacional']['versao_leiaute'], 'finNFSe' => true];
-        return ($cfg['nacional']['leiaute_por_ambiente'][$tpAmb] ?? []) + $padrao;
+        $versao = (string)$cfg['nacional']['versao_leiaute'];
+        return ($cfg['nacional']['leiaute_por_ambiente'][$tpAmb] ?? []) + ['versao' => $versao, 'xsd' => $versao, 'finNFSe' => true];
+    }
+
+    /** Endereco do Sefin para uma versao do leiaute (a 1.02 tem o seu na producao). */
+    public static function urlSefin(array $cfg, string $versao): string
+    {
+        $tpAmb = (int)$cfg['tpAmb'];
+        $url = $cfg['nacional']['url_sefin_por_versao'][$versao][$tpAmb] ?? $cfg['nacional']['url_sefin'][$tpAmb] ?? '';
+        return rtrim((string)$url, '/');
+    }
+
+    /** Na 1.02 o indDest saiu do IBSCBS e virou obrigatorio em infDPS, com ou sem IBS/CBS. */
+    private static function indDestNaRaiz(array $cfg): bool
+    {
+        return version_compare(self::leiaute($cfg)['versao'], '1.02', '>=');
     }
 
     /**
@@ -212,8 +237,52 @@ final class DpsXmlBuilder
         $cServ = Xml::filho($dom, $serv, 'cServ');
         Xml::filho($dom, $cServ, 'cTribNac', (string)$servico['codigo_tributacao_nacional']);
         Xml::filhoOpcional($dom, $cServ, 'cTribMun', $servico['codigo_tributacao_municipal'] ?? null);
+        // O NBS vem antes da descricao no leiaute novo (homologacao) e depois dela no antigo (producao).
+        $nbsAntes = self::leiaute($this->cfg)['finNFSe'];
+        if ($nbsAntes) {
+            Xml::filhoOpcional($dom, $cServ, 'cNBS', $servico['codigo_nbs'] ?? null);
+        }
         Xml::filho($dom, $cServ, 'xDescServ', (string)$servico['descricao']);
-        Xml::filhoOpcional($dom, $cServ, 'cNBS', $servico['codigo_nbs'] ?? null);
+        if (!$nbsAntes) {
+            Xml::filhoOpcional($dom, $cServ, 'cNBS', $servico['codigo_nbs'] ?? null);
+        }
+    }
+
+    /**
+     * IBS e CBS (Reforma Tributaria), grupo infDPS/IBSCBS. So vai quando a
+     * nota traz "ibs_cbs". Os valores e aliquotas quem calcula e o Sefin: a
+     * DPS leva so a classificacao, que e decisao do contador.
+     *
+     * O JSON da API e um so; quem muda e o lugar dos campos em cada leiaute:
+     *   - antigo (producao):     finNFSe dentro do grupo; CST e cClassTrib em trib/gIBSCBS;
+     *   - novo (homologacao):    finNFSe em infDPS; CST e cClassTrib direto em trib.
+     *
+     * Destinatario diferente do tomador, imovel, bens moveis e reembolso ainda
+     * nao sao aceitos: o ValidadorPayload recusa, para nada sumir em silencio.
+     */
+    private function montarIbsCbs(DOMDocument $dom, DOMElement $inf, ?array $ibsCbs): void
+    {
+        if (empty($ibsCbs)) {
+            return;
+        }
+        $leiauteNovo = self::leiaute($this->cfg)['finNFSe'];
+
+        $grupo = Xml::filho($dom, $inf, 'IBSCBS');
+        if (!$leiauteNovo) {
+            Xml::filho($dom, $grupo, 'finNFSe', '0'); // 0 = NFS-e regular
+        }
+        if (isset($ibsCbs['consumo_pessoal'])) {
+            Xml::filho($dom, $grupo, 'indFinal', $ibsCbs['consumo_pessoal'] ? '1' : '0');
+        }
+        Xml::filho($dom, $grupo, 'cIndOp', (string)$ibsCbs['codigo_indicador_operacao']);
+        if (!self::indDestNaRaiz($this->cfg)) {
+            Xml::filho($dom, $grupo, 'indDest', '0'); // 0 = o destinatario e o proprio tomador
+        }
+
+        $trib = Xml::filho($dom, Xml::filho($dom, $grupo, 'valores'), 'trib');
+        $classificacao = $leiauteNovo ? $trib : Xml::filho($dom, $trib, 'gIBSCBS');
+        Xml::filho($dom, $classificacao, 'CST', (string)$ibsCbs['cst']);
+        Xml::filho($dom, $classificacao, 'cClassTrib', (string)$ibsCbs['classificacao_tributaria']);
     }
 
     private function montarValores(DOMDocument $dom, DOMElement $inf, array $valores, array $emitente = []): void

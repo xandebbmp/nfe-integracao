@@ -12,7 +12,7 @@ use Xande\NfeIntegracao\Nfse\Infra\TransporteHttp;
  * Esta classe NAO interpreta regra fiscal: so monta a URL, compacta o XML
  * (gzip + base64, exigido pela API) e devolve a resposta HTTP.
  *
- * Endpoints (base = url_sefin do ambiente):
+ * Endpoints (base = DpsXmlBuilder::urlSefin, conforme ambiente e versao):
  *   POST {base}/nfse                          emitir (envia DPS, recebe NFS-e)
  *   GET  {base}/nfse/{chave}                  consultar NFS-e pela chave
  *   GET  {base}/dps/{idDps}                   descobrir a chave a partir da DPS
@@ -35,6 +35,12 @@ final class SefinNacionalCliente
     ) {
     }
 
+    /** O mesmo cliente (certificado e transporte) falando com outro endereco. */
+    public function em(string $urlSefin): self
+    {
+        return new self($this->http, $urlSefin);
+    }
+
     public function emitir(string $dpsAssinada): RespostaHttp
     {
         $corpo = json_encode(['dpsXmlGZipB64' => self::compactar($dpsAssinada)]);
@@ -46,9 +52,15 @@ final class SefinNacionalCliente
         return $this->http->enviar('GET', $this->urlSefin . '/nfse/' . rawurlencode($chave), self::JSON);
     }
 
+    /**
+     * So os 42 numeros do Id: a homologacao e o /v2 da producao recusam o
+     * prefixo "DPS" (E2400); o endereco da 1.01 aceita dos dois jeitos.
+     * Conferido nos tres enderecos em 01/01/2027.
+     */
     public function consultarDps(string $idDps): RespostaHttp
     {
-        return $this->http->enviar('GET', $this->urlSefin . '/dps/' . rawurlencode($idDps), self::JSON);
+        $numeros = (string)preg_replace('/^DPS/', '', $idDps);
+        return $this->http->enviar('GET', $this->urlSefin . '/dps/' . rawurlencode($numeros), self::JSON);
     }
 
     public function registrarEvento(string $chave, string $eventoAssinado): RespostaHttp
